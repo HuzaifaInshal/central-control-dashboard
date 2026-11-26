@@ -1,0 +1,400 @@
+import { useEffect, useState } from 'preact/hooks';
+import type {
+  YouTubePlaylistSummary,
+  YouTubeQueueItem,
+  YouTubeTranscriptResponse,
+  YouTubeVideoSummary,
+} from '../../shared/types.js';
+import { api } from '../lib/api.js';
+import { readCache, writeCache } from '../lib/cache.js';
+
+type SubTab = 'queue' | 'search' | 'playlists';
+
+function formatSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function YouTubeView() {
+  const [subTab, setSubTab] = useState<SubTab>('queue');
+  const [queue, setQueue] = useState<YouTubeQueueItem[]>([]);
+  const [queueLoaded, setQueueLoaded] = useState(false);
+
+  const [query, setQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<YouTubeVideoSummary[]>([]);
+  const [playlists, setPlaylists] = useState<YouTubePlaylistSummary[]>([]);
+  const [activePlaylist, setActivePlaylist] = useState<string | null>(null);
+  const [playlistItems, setPlaylistItems] = useState<YouTubeVideoSummary[]>([]);
+
+  const [selectedVideo, setSelectedVideo] = useState<YouTubeVideoSummary | null>(null);
+  const [playerMounted, setPlayerMounted] = useState(false);
+  const [transcript, setTranscript] = useState<
+    (YouTubeTranscriptResponse & { unavailableReason?: string }) | null
+  >(null);
+  const [transcriptFilter, setTranscriptFilter] = useState('');
+  const [noteInput, setNoteInput] = useState('');
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  async function loadQueue(force = false) {
+    if (!force) {
+      const cached = await readCache<YouTubeQueueItem[]>('yt:queue');
+      if (cached) {
+        setQueue(cached.data);
+        setQueueLoaded(true);
+        return;
+      }
+    }
+    setLoading(true);
+    try {
+      const res = await api.getQueue();
+      setQueue(res.items);
+      setQueueLoaded(true);
+      await writeCache('yt:queue', res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load queue');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadQueue(false);
+  }, []);
+
+  async function persistQueue(next: YouTubeQueueItem[]) {
+    setQueue(next);
+    await writeCache('yt:queue', next);
+    try {
+      await api.saveQueue(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to sync queue to Drive appDataFolder');
+    }
+  }
+
+  function isQueued(id: string): boolean {
+    return queue.some((q) => q.id === id);
+  }
+
+  async function toggleQueue(video: YouTubeVideoSummary) {
+    if (isQueued(video.id)) {
+      await persistQueue(queue.filter((q) => q.id !== video.id));
+    } else {
+      const item: YouTubeQueueItem = {
+        id: video.id,
+        title: video.title,
+        channelTitle: video.channelTitle,
+        duration: video.duration,
+        addedAt: new Date().toISOString(),
+      };
+      await persistQueue([item, ...queue]);
+    }
+  }
+
+  async function saveVideoNote(videoId: string) {
+    const next = queue.map((q) => (q.id === videoId ? { ...q, notes: noteInput } : q));
+    await persistQueue(next);
+  }
+
+  async function handleSearch(e: Event) {
+    e.preventDefault();
+    if (!query.trim()) return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.searchYouTube(query.trim());
+      setSearchResults(res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Search failed');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openPlaylists() {
+    setSubTab('playlists');
+    if (playlists.length > 0) return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.listPlaylists();
+      setPlaylists(res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load playlists');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadPlaylistVideos(playlistId: string) {
+    setActivePlaylist(playlistId);
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.listPlaylistItems(playlistId);
+      setPlaylistItems(res.items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load playlist videos');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function selectVideo(v: YouTubeVideoSummary) {
+    setSelectedVideo(v);
+    setPlayerMounted(false);
+    setTranscript(null);
+    setTranscriptFilter('');
+    const qItem = queue.find((q) => q.id === v.id);
+    setNoteInput(qItem?.notes ?? '');
+  }
+
+  async function loadTranscript(videoId: string) {
+    setError('');
+    const key = `yt:transcript:${videoId}`;
+    const cached = await readCache<YouTubeTranscriptResponse & { unavailableReason?: string }>(key);
+    if (cached) {
+      setTranscript(cached.data);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await api.getTranscript(videoId);
+      setTranscript(res);
+      await writeCache(key, res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch transcript');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function renderVideoList(items: YouTubeVideoSummary[]) {
+    if (items.length === 0) {
+      return <div class="list-item muted">No videos yet.</div>;
+    }
+    return items.map((v) => (
+      <div key={v.id} class="list-item">
+        <div class="grow" style={{ cursor: 'pointer' }} onClick={() => selectVideo(v)}>
+          <div class="item-title">{v.title}</div>
+          <div class="muted">
+            {v.channelTitle}
+            {v.duration ? ` · ${v.duration}` : ''}
+          </div>
+        </div>
+        <button type="button" onClick={() => void toggleQueue(v)}>
+          {isQueued(v.id) ? 'Saved ✓' : '+ Queue'}
+        </button>
+        <button type="button" class="primary" onClick={() => selectVideo(v)}>
+          Open
+        </button>
+      </div>
+    ));
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div class="card row" style={{ justifyContent: 'space-between' }}>
+        <div class="row">
+          <button
+            type="button"
+            class={subTab === 'queue' ? 'primary' : ''}
+            onClick={() => setSubTab('queue')}
+          >
+            Queue ({queue.length})
+          </button>
+          <button
+            type="button"
+            class={subTab === 'search' ? 'primary' : ''}
+            onClick={() => setSubTab('search')}
+          >
+            Search / URL
+          </button>
+          <button
+            type="button"
+            class={subTab === 'playlists' ? 'primary' : ''}
+            onClick={() => void openPlaylists()}
+          >
+            Playlists
+          </button>
+        </div>
+        <button type="button" onClick={() => void loadQueue(true)} disabled={loading}>
+          ↻ Sync Queue
+        </button>
+      </div>
+
+      {error && <div class="alert error">{error}</div>}
+
+      {selectedVideo && (
+        <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div class="row" style={{ justifyContent: 'space-between' }}>
+            <div class="grow">
+              <strong>{selectedVideo.title}</strong>
+              <div class="muted">
+                {selectedVideo.channelTitle}
+                {selectedVideo.duration ? ` · ${selectedVideo.duration}` : ''}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPlayerMounted(false);
+                setSelectedVideo(null);
+              }}
+            >
+              Close
+            </button>
+          </div>
+
+          <div class="row">
+            <button
+              type="button"
+              class={playerMounted ? 'danger' : 'primary'}
+              onClick={() => setPlayerMounted((p) => !p)}
+            >
+              {playerMounted ? 'Unload Video Player' : 'Load Video Player'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadTranscript(selectedVideo.id)}
+              disabled={loading}
+            >
+              {transcript ? 'Transcript Loaded' : 'Read Transcript (Low Data)'}
+            </button>
+            <button type="button" onClick={() => void toggleQueue(selectedVideo)}>
+              {isQueued(selectedVideo.id) ? 'Remove from Queue' : '+ Save to Queue'}
+            </button>
+          </div>
+
+          {playerMounted && (
+            <>
+              <div class="alert">
+                Tip: Tap the ⚙ gear icon inside the player to set 144p / 240p / 360p on mobile data.
+              </div>
+              <div class="video-frame-wrap">
+                <iframe
+                  src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(selectedVideo.id)}?rel=0&modestbranding=1`}
+                  title={selectedVideo.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            </>
+          )}
+
+          {isQueued(selectedVideo.id) && (
+            <div class="row">
+              <input
+                class="grow"
+                type="text"
+                placeholder="Quick note (saved to Drive appDataFolder)..."
+                value={noteInput}
+                onInput={(e) => setNoteInput((e.target as HTMLInputElement).value)}
+              />
+              <button
+                type="button"
+                class="success"
+                onClick={() => void saveVideoNote(selectedVideo.id)}
+              >
+                Save Note
+              </button>
+            </div>
+          )}
+
+          {transcript && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div class="row">
+                <input
+                  class="grow"
+                  type="search"
+                  placeholder="Filter transcript text..."
+                  value={transcriptFilter}
+                  onInput={(e) => setTranscriptFilter((e.target as HTMLInputElement).value)}
+                />
+                <span class="badge">{transcript.language}</span>
+              </div>
+              {transcript.unavailableReason && (
+                <div class="alert">{transcript.unavailableReason}</div>
+              )}
+              <div class="transcript-box">
+                {transcript.segments
+                  .filter(
+                    (s) =>
+                      !transcriptFilter.trim() ||
+                      s.text.toLowerCase().includes(transcriptFilter.toLowerCase()),
+                  )
+                  .map((s, idx) => (
+                    <div key={idx} style={{ fontSize: '13px' }}>
+                      <span class="muted" style={{ marginRight: '8px' }}>
+                        [{formatSec(s.startSec)}]
+                      </span>
+                      <span>{s.text}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'queue' && (
+        <div class="card" style={{ padding: 0 }}>
+          {!queueLoaded && loading && <div class="list-item muted">Loading saved queue...</div>}
+          {queueLoaded && renderVideoList(queue)}
+        </div>
+      )}
+
+      {subTab === 'search' && (
+        <>
+          <form class="card row" onSubmit={handleSearch}>
+            <input
+              class="grow"
+              type="search"
+              placeholder="Search YouTube or paste a video URL / ID..."
+              value={query}
+              onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+            />
+            <button type="submit" class="primary" disabled={loading || !query.trim()}>
+              {loading ? '...' : 'Go'}
+            </button>
+          </form>
+          <div class="card" style={{ padding: 0 }}>
+            {renderVideoList(searchResults)}
+          </div>
+        </>
+      )}
+
+      {subTab === 'playlists' && (
+        <>
+          <div class="card" style={{ padding: 0 }}>
+            {playlists.length === 0 && !loading && (
+              <div class="list-item muted">No playlists found on this account.</div>
+            )}
+            {playlists.map((pl) => (
+              <div key={pl.id} class="list-item">
+                <div class="grow" style={{ cursor: 'pointer' }} onClick={() => void loadPlaylistVideos(pl.id)}>
+                  <div class="item-title">{pl.title}</div>
+                  <div class="muted">{pl.itemCount} videos</div>
+                </div>
+                <button
+                  type="button"
+                  class={activePlaylist === pl.id ? 'primary' : ''}
+                  onClick={() => void loadPlaylistVideos(pl.id)}
+                >
+                  Open
+                </button>
+              </div>
+            ))}
+          </div>
+          {activePlaylist && (
+            <div class="card" style={{ padding: 0 }}>
+              {renderVideoList(playlistItems)}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
