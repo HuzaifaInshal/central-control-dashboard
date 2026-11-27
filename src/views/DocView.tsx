@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { blocksToMarkdown } from '../../shared/docsMapper.js';
 import type { CompactDoc, DocSpan } from '../../shared/types.js';
 import { api } from '../lib/api.js';
-import { readCache, writeCache } from '../lib/cache.js';
+import { deleteCache, readCache, writeCache } from '../lib/cache.js';
 
 interface Props {
   docId: string;
@@ -31,10 +32,18 @@ export function DocView({ docId, initialName, onBack }: Props) {
   const [doc, setDoc] = useState<CompactDoc | null>(null);
   const [fromCache, setFromCache] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
 
   async function load(force = false) {
     setError('');
+    setNotice('');
     const key = `doc:${docId}`;
     if (!force) {
       const cached = await readCache<CompactDoc>(key);
@@ -58,8 +67,80 @@ export function DocView({ docId, initialName, onBack }: Props) {
   }
 
   useEffect(() => {
+    setEditing(false);
+    setDraft('');
+    setHasSavedDraft(false);
     void load(false);
+    void readCache<string>(`doc:draft:${docId}`).then((d) => {
+      if (d?.data) setHasSavedDraft(true);
+    });
   }, [docId]);
+
+  async function startEditing() {
+    if (!doc) return;
+    setError('');
+    setNotice('');
+    const savedDraft = await readCache<string>(`doc:draft:${docId}`);
+    if (savedDraft?.data) {
+      setDraft(savedDraft.data);
+    } else if (doc.canEditFull) {
+      setDraft(blocksToMarkdown(doc.blocks));
+    } else {
+      setDraft('');
+    }
+    setEditing(true);
+  }
+
+  function updateDraft(next: string) {
+    setDraft(next);
+    setHasSavedDraft(true);
+    void writeCache(`doc:draft:${docId}`, next);
+  }
+
+  function insertSnippet(before: string, after = '') {
+    const el = editorRef.current;
+    if (!el) {
+      updateDraft(draft + before + after);
+      return;
+    }
+    const start = el.selectionStart ?? draft.length;
+    const end = el.selectionEnd ?? draft.length;
+    const selected = draft.slice(start, end);
+    const next = draft.slice(0, start) + before + selected + after + draft.slice(end);
+    updateDraft(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + before.length + selected.length;
+      el.setSelectionRange(pos, pos);
+    });
+  }
+
+  async function handleSave() {
+    if (!doc) return;
+    const mode = doc.canEditFull ? 'replace' : 'append';
+    if (mode === 'append' && !draft.trim()) {
+      setError('Type text to append at the end of the document.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await api.saveDoc(docId, mode, draft, doc.revisionId);
+      setDoc(updated);
+      setFromCache(false);
+      setEditing(false);
+      setHasSavedDraft(false);
+      await writeCache(`doc:${docId}`, updated);
+      await deleteCache(`doc:draft:${docId}`);
+      setNotice('Saved to Google Docs.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save Google Doc');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -69,34 +150,107 @@ export function DocView({ docId, initialName, onBack }: Props) {
             ← Drive
           </button>
           <strong>{doc?.title ?? initialName ?? 'Google Doc'}</strong>
-          <span class="badge">Read-Only</span>
           {fromCache && <span class="badge">Cached</span>}
+          {hasSavedDraft && <span class="badge dirty">Local draft</span>}
         </div>
         <div class="row">
-          <button type="button" onClick={() => void load(true)} disabled={loading}>
-            {loading ? 'Loading...' : '↻ Refresh'}
+          {doc && !editing && (
+            <button type="button" class="primary" onClick={() => void startEditing()}>
+              {doc.canEditFull ? 'Edit' : '+ Append'}
+            </button>
+          )}
+          {editing && (
+            <>
+              <button
+                type="button"
+                class="success"
+                disabled={saving}
+                onClick={() => void handleSave()}
+              >
+                {saving ? 'Saving...' : doc?.canEditFull ? 'Save' : 'Append'}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setEditing(false);
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          )}
+          <button type="button" onClick={() => void load(true)} disabled={loading || saving}>
+            {loading ? '...' : '↻'}
           </button>
           <a
             href={`https://docs.google.com/document/d/${encodeURIComponent(docId)}/edit`}
             target="_blank"
             rel="noopener noreferrer"
           >
-            <button type="button">Open Native ↗</button>
+            <button type="button">Native ↗</button>
           </a>
         </div>
       </div>
 
       {doc?.hasComplexElements && (
         <div class="alert">
-          Images, drawings, or equations were skipped to save mobile data. Use “Open Native ↗” if
-          you need to view them.
+          This doc contains tables, images, drawings, or equations. Full-body editing is locked to
+          prevent data loss—use <strong>+ Append</strong> to add text at the end, or open Native
+          Docs.
         </div>
       )}
 
+      {notice && <div class="alert" style={{ borderColor: '#2ea043', color: '#3fb950' }}>{notice}</div>}
       {error && <div class="alert error">{error}</div>}
-      {loading && !doc && <div class="card muted">Loading document text...</div>}
+      {loading && !doc && <div class="card muted">Loading document...</div>}
 
-      {doc && (
+      {editing && doc && (
+        <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div class="row" style={{ gap: '6px' }}>
+            <button type="button" onClick={() => insertSnippet('# ')}>H1</button>
+            <button type="button" onClick={() => insertSnippet('## ')}>H2</button>
+            <button type="button" onClick={() => insertSnippet('**', '**')}>B</button>
+            <button type="button" onClick={() => insertSnippet('*', '*')}>I</button>
+            <button type="button" onClick={() => insertSnippet('`', '`')}>Code</button>
+            <button type="button" onClick={() => insertSnippet('- ')}>• List</button>
+            <button type="button" onClick={() => insertSnippet('1. ')}>1. List</button>
+            <button type="button" onClick={() => insertSnippet('[', '](https://)')}>Link</button>
+            {hasSavedDraft && (
+              <button
+                type="button"
+                class="danger"
+                onClick={() => {
+                  setHasSavedDraft(false);
+                  void deleteCache(`doc:draft:${docId}`);
+                  setDraft(doc.canEditFull ? blocksToMarkdown(doc.blocks) : '');
+                }}
+              >
+                Discard Draft
+              </button>
+            )}
+          </div>
+          <div class="muted">
+            {doc.canEditFull
+              ? 'Markdown editor (syncs headings, lists, bold, italic, code & links to Google Docs).'
+              : 'Append mode: text entered below will be appended to the end of the document.'}
+          </div>
+          <textarea
+            ref={editorRef}
+            rows={16}
+            style={{ width: '100%', resize: 'vertical', fontFamily: 'ui-monospace, monospace' }}
+            placeholder={
+              doc.canEditFull
+                ? '# Heading\n\nWrite paragraphs, - bullets, 1. numbered lists, **bold**, *italic*...'
+                : 'Text to append at the end of the document...'
+            }
+            value={draft}
+            onInput={(e) => updateDraft((e.target as HTMLTextAreaElement).value)}
+          />
+        </div>
+      )}
+
+      {!editing && doc && (
         <article class="doc-body">
           {doc.blocks.length === 0 && <p class="muted">(Empty document)</p>}
           {doc.blocks.map((block, i) => {

@@ -1,4 +1,4 @@
-export type DriveKind = 'folder' | 'doc' | 'sheet';
+export type DriveKind = 'folder' | 'doc' | 'sheet' | 'file';
 
 export interface DriveItem {
   id: string;
@@ -6,6 +6,8 @@ export interface DriveItem {
   kind: DriveKind;
   mimeType: string;
   modifiedTime: string;
+  sizeBytes?: number;
+  webViewLink?: string;
   parents?: string[];
 }
 
@@ -52,7 +54,9 @@ export interface CompactDoc {
   id: string;
   title: string;
   revisionId?: string;
+  bodyEndIndex: number;
   hasComplexElements: boolean;
+  canEditFull: boolean;
   blocks: DocBlock[];
 }
 

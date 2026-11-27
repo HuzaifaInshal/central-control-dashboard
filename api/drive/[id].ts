@@ -3,6 +3,20 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireGoogleAuth } from '../_lib/googleAuth.js';
 import { getQueryParam, readJsonBody, sendError, sendJson } from '../_lib/http.js';
 
+const MAX_TEXT_PREVIEW_BYTES = 256 * 1024;
+
+function isTextPreviewable(mimeType: string, name: string): boolean {
+  if (mimeType.startsWith('text/')) return true;
+  if (
+    mimeType === 'application/json' ||
+    mimeType === 'application/xml' ||
+    mimeType === 'application/javascript'
+  ) {
+    return true;
+  }
+  return /\.(txt|md|csv|json|xml|yaml|yml|log|ini|ts|tsx|js|py|html|css)$/i.test(name);
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   const session = await requireGoogleAuth(req, res);
   if (!session) {
@@ -17,6 +31,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   const drive = createDriveClient({ version: 'v3', auth: session.auth });
+
+  if (req.method === 'GET') {
+    try {
+      const meta = await drive.files.get({
+        fileId: id,
+        fields: 'id,name,mimeType,size,modifiedTime,webViewLink',
+      });
+      const mimeType = meta.data.mimeType ?? '';
+      const name = meta.data.name ?? 'file';
+      const sizeBytes = meta.data.size ? Number(meta.data.size) : 0;
+
+      if (!isTextPreviewable(mimeType, name)) {
+        sendError(res, 415, 'Preview is only supported for plain-text files to save mobile data.');
+        return;
+      }
+      if (sizeBytes > MAX_TEXT_PREVIEW_BYTES) {
+        sendError(
+          res,
+          413,
+          `File is ${Math.round(sizeBytes / 1024)} KB (preview limit is 256 KB to protect mobile data).`,
+        );
+        return;
+      }
+
+      const contentRes = await drive.files.get(
+        { fileId: id, alt: 'media' },
+        { responseType: 'text' },
+      );
+
+      sendJson(res, 200, {
+        id: meta.data.id ?? id,
+        name,
+        mimeType,
+        sizeBytes,
+        content: String(contentRes.data ?? ''),
+      });
+    } catch (err) {
+      sendError(res, 500, err instanceof Error ? err.message : 'Failed to preview file');
+    }
+    return;
+  }
 
   if (req.method === 'PATCH') {
     try {
@@ -34,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         fields: string;
       } = {
         fileId: id,
-        fields: 'id,name,mimeType,modifiedTime,parents',
+        fields: 'id,name,mimeType,modifiedTime,parents,size,webViewLink',
       };
 
       if (body.name && body.name.trim()) {

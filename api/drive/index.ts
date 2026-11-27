@@ -8,12 +8,11 @@ const MIME_FOLDER = 'application/vnd.google-apps.folder';
 const MIME_DOC = 'application/vnd.google-apps.document';
 const MIME_SHEET = 'application/vnd.google-apps.spreadsheet';
 
-const ALLOWED_MIMES_CLAUSE = `(mimeType = '${MIME_FOLDER}' or mimeType = '${MIME_DOC}' or mimeType = '${MIME_SHEET}')`;
-
 function toDriveKind(mimeType: string): DriveKind {
   if (mimeType === MIME_FOLDER) return 'folder';
   if (mimeType === MIME_DOC) return 'doc';
-  return 'sheet';
+  if (mimeType === MIME_SHEET) return 'sheet';
+  return 'file';
 }
 
 function escapeDriveQuery(input: string): string {
@@ -35,14 +34,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     try {
       const q = search
-        ? `trashed = false and name contains '${escapeDriveQuery(search)}' and ${ALLOWED_MIMES_CLAUSE}`
-        : `'${escapeDriveQuery(folderId)}' in parents and trashed = false and ${ALLOWED_MIMES_CLAUSE}`;
+        ? `trashed = false and name contains '${escapeDriveQuery(search)}'`
+        : `'${escapeDriveQuery(folderId)}' in parents and trashed = false`;
 
       const listRes = await drive.files.list({
         q,
         orderBy: 'folder,modifiedTime desc',
         pageSize: 100,
-        fields: 'files(id,name,mimeType,modifiedTime,parents)',
+        fields: 'files(id,name,mimeType,modifiedTime,parents,size,webViewLink)',
         includeItemsFromAllDrives: false,
         supportsAllDrives: false,
       });
@@ -53,6 +52,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         kind: toDriveKind(f.mimeType ?? ''),
         mimeType: f.mimeType ?? '',
         modifiedTime: f.modifiedTime ?? '',
+        sizeBytes: f.size ? Number(f.size) : undefined,
+        webViewLink: f.webViewLink ?? undefined,
         parents: f.parents ?? undefined,
       }));
 
@@ -60,11 +61,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (!search && folderId !== 'root') {
         let cursor: string | undefined = folderId;
         for (let depth = 0; depth < 6 && cursor && cursor !== 'root'; depth++) {
-          const metaRes: { data: { id?: string | null; name?: string | null; parents?: string[] | null } } =
-            await drive.files.get({
-              fileId: cursor,
-              fields: 'id,name,parents',
-            });
+          const metaRes: {
+            data: { id?: string | null; name?: string | null; parents?: string[] | null };
+          } = await drive.files.get({
+            fileId: cursor,
+            fields: 'id,name,parents',
+          });
           const data = metaRes.data;
           if (!data.id) break;
           breadcrumbs.unshift({ id: data.id, name: data.name ?? 'Folder' });
@@ -85,7 +87,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     try {
       const body = await readJsonBody<{
         name?: string;
-        kind?: DriveKind;
+        kind?: 'folder' | 'doc' | 'sheet';
         parentId?: string;
       }>(req);
 
@@ -111,7 +113,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           mimeType,
           parents: parentId === 'root' ? undefined : [parentId],
         },
-        fields: 'id,name,mimeType,modifiedTime,parents',
+        fields: 'id,name,mimeType,modifiedTime,parents,webViewLink',
       });
 
       const f = created.data;
@@ -121,6 +123,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         kind,
         mimeType: f.mimeType ?? mimeType,
         modifiedTime: f.modifiedTime ?? new Date().toISOString(),
+        webViewLink: f.webViewLink ?? undefined,
         parents: f.parents ?? undefined,
       };
 

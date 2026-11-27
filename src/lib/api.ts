@@ -105,7 +105,23 @@ export const api = {
       method: 'DELETE',
     }),
 
+  previewDriveFile: (id: string) =>
+    apiFetch<{ id: string; name: string; mimeType: string; sizeBytes: number; content: string }>(
+      `/api/drive/${encodeURIComponent(id)}`,
+    ),
+
   readDoc: (id: string) => apiFetch<CompactDoc>(`/api/docs/${encodeURIComponent(id)}`),
+
+  saveDoc: (
+    id: string,
+    mode: 'replace' | 'append',
+    markdown: string,
+    requiredRevisionId?: string,
+  ) =>
+    apiFetch<CompactDoc>(`/api/docs/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ mode, markdown, requiredRevisionId }),
+    }),
 
   readSheet: (id: string, sheet?: string, startRow = 1, pageSize = 100) => {
     const params = new URLSearchParams({

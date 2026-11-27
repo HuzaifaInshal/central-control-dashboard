@@ -31,6 +31,8 @@ interface RawParagraph {
 }
 
 interface RawStructuralElement {
+  startIndex?: number | null;
+  endIndex?: number | null;
   paragraph?: RawParagraph | null;
   table?: {
     tableRows?: Array<{
@@ -151,13 +153,19 @@ function extractSpans(
 export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
   const blocks: DocBlock[] = [];
   let hasComplexElements = false;
+  let hasTables = false;
   const markComplex = () => {
     hasComplexElements = true;
   };
 
   const content = doc.body?.content ?? [];
+  const lastElement = content[content.length - 1];
+  const bodyEndIndex = Math.max(2, lastElement?.endIndex ?? 2);
 
   for (const item of content) {
+    if (item.sectionBreak && (item.startIndex ?? 0) > 0) {
+      hasComplexElements = true;
+    }
     if (item.paragraph) {
       const p = item.paragraph;
       const { spans, hasHr } = extractSpans(p.elements, markComplex);
@@ -196,6 +204,7 @@ export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
     }
 
     if (item.table?.tableRows) {
+      hasTables = true;
       const rows: DocSpan[][][] = [];
       for (const row of item.table.tableRows) {
         const cellList: DocSpan[][] = [];
@@ -224,7 +233,311 @@ export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
     id: doc.documentId ?? '',
     title: doc.title ?? 'Untitled Document',
     revisionId: doc.revisionId ?? undefined,
+    bodyEndIndex,
     hasComplexElements,
+    canEditFull: !hasComplexElements && !hasTables,
     blocks,
   };
+}
+
+function spansToMarkdown(spans: DocSpan[]): string {
+  return spans
+    .map((s) => {
+      let out = s.text;
+      if (s.code) out = `\`${out}\``;
+      if (s.bold && s.italic) out = `***${out}***`;
+      else if (s.bold) out = `**${out}**`;
+      else if (s.italic) out = `*${out}*`;
+      if (s.link) out = `[${out}](${s.link})`;
+      return out;
+    })
+    .join('');
+}
+
+export function blocksToMarkdown(blocks: DocBlock[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    let line: string | null = null;
+    if (b.type === 'hr') {
+      line = '---';
+    } else if (b.type === 'heading') {
+      line = `${'#'.repeat(b.level)} ${spansToMarkdown(b.spans)}`;
+    } else if (b.type === 'paragraph') {
+      line = spansToMarkdown(b.spans);
+    } else if (b.type === 'list-item') {
+      const indent = '  '.repeat(b.nesting);
+      const marker = b.ordered ? '1.' : '-';
+      line = `${indent}${marker} ${spansToMarkdown(b.spans)}`;
+    }
+    if (line === null) continue;
+    if (parts.length > 0) {
+      const prev = blocks[i - 1];
+      const bothList = prev?.type === 'list-item' && b.type === 'list-item';
+      parts.push(bothList ? '\n' : '\n\n');
+    }
+    parts.push(line);
+  }
+  return parts.join('');
+}
+
+function parseInlineMarkdown(line: string): DocSpan[] {
+  const spans: DocSpan[] = [];
+  const tokenRe =
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`]+)`|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  let lastIndex = 0;
+
+  for (const m of line.matchAll(tokenRe)) {
+    const idx = m.index ?? 0;
+    if (idx > lastIndex) {
+      spans.push({ text: line.slice(lastIndex, idx) });
+    }
+    if (m[1] && m[2]) {
+      spans.push({ text: m[1], link: m[2] });
+    } else if (m[3]) {
+      spans.push({ text: m[3], code: true });
+    } else if (m[4]) {
+      spans.push({ text: m[4], bold: true, italic: true });
+    } else if (m[5]) {
+      spans.push({ text: m[5], bold: true });
+    } else if (m[6]) {
+      spans.push({ text: m[6], italic: true });
+    }
+    lastIndex = idx + m[0].length;
+  }
+
+  if (lastIndex < line.length) {
+    spans.push({ text: line.slice(lastIndex) });
+  }
+  return spans.length > 0 ? spans : [{ text: '' }];
+}
+
+export function markdownToBlocks(md: string): DocBlock[] {
+  const blocks: DocBlock[] = [];
+  const rawLines = md.replace(/\r\n/g, '\n').split('\n');
+
+  for (const raw of rawLines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+
+    if (/^-{3,}$/.test(trimmed)) {
+      blocks.push({ type: 'hr' });
+      continue;
+    }
+
+    const hMatch = trimmed.match(/^(#{1,6})\s+(.*)$/);
+    if (hMatch) {
+      blocks.push({
+        type: 'heading',
+        level: hMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6,
+        spans: parseInlineMarkdown(hMatch[2]),
+      });
+      continue;
+    }
+
+    const bulletMatch = raw.match(/^(\s*)[-*]\s+(.*)$/);
+    if (bulletMatch) {
+      blocks.push({
+        type: 'list-item',
+        ordered: false,
+        nesting: Math.min(4, Math.floor(bulletMatch[1].length / 2)),
+        spans: parseInlineMarkdown(bulletMatch[2]),
+      });
+      continue;
+    }
+
+    const numMatch = raw.match(/^(\s*)\d+\.\s+(.*)$/);
+    if (numMatch) {
+      blocks.push({
+        type: 'list-item',
+        ordered: true,
+        nesting: Math.min(4, Math.floor(numMatch[1].length / 2)),
+        spans: parseInlineMarkdown(numMatch[2]),
+      });
+      continue;
+    }
+
+    blocks.push({
+      type: 'paragraph',
+      spans: parseInlineMarkdown(trimmed),
+    });
+  }
+
+  return blocks;
+}
+
+export function buildDocBatchRequests(
+  blocks: DocBlock[],
+  bodyEndIndex: number,
+  mode: 'replace' | 'append',
+): Array<Record<string, unknown>> {
+  const requests: Array<Record<string, unknown>> = [];
+  const safeEnd = Math.max(2, bodyEndIndex);
+
+  if (mode === 'replace' && safeEnd > 2) {
+    requests.push({
+      deleteContentRange: {
+        range: { startIndex: 1, endIndex: safeEnd - 1 },
+      },
+    });
+  }
+
+  if (blocks.length === 0) {
+    return requests;
+  }
+
+  const needsLeadingNewline = mode === 'append' && safeEnd > 2;
+  const insertAt = mode === 'replace' ? 1 : safeEnd - 1;
+  let cursor = insertAt + (needsLeadingNewline ? 1 : 0);
+  const firstBlockStart = cursor;
+
+  const lines: string[] = [];
+  const blockRanges: Array<{
+    block: DocBlock;
+    start: number;
+    paraEnd: number;
+    spans: Array<{ span: DocSpan; start: number; end: number }>;
+  }> = [];
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    const spans: DocSpan[] =
+      block.type === 'hr'
+        ? [{ text: '---' }]
+        : block.type === 'table'
+          ? [{ text: '' }]
+          : block.spans;
+
+    const spanPositions: Array<{ span: DocSpan; start: number; end: number }> = [];
+    let lineText = '';
+    for (const span of spans) {
+      const sStart = cursor + lineText.length;
+      lineText += span.text;
+      const sEnd = cursor + lineText.length;
+      if (sEnd > sStart) {
+        spanPositions.push({ span, start: sStart, end: sEnd });
+      }
+    }
+
+    const start = cursor;
+    const paraEnd = cursor + lineText.length + 1;
+    lines.push(lineText);
+    blockRanges.push({ block, start, paraEnd, spans: spanPositions });
+    cursor += lineText.length + (i < blocks.length - 1 ? 1 : 0);
+  }
+
+  const fullText = (needsLeadingNewline ? '\n' : '') + lines.join('\n');
+  const lastTextEnd = cursor;
+  const lastParaEnd = blockRanges[blockRanges.length - 1].paraEnd;
+
+  requests.push({
+    insertText: {
+      location: { index: insertAt },
+      text: fullText,
+    },
+  });
+
+  // Reset paragraph & inline styles on the newly inserted text
+  if (mode === 'append') {
+    requests.push({
+      deleteParagraphBullets: {
+        range: { startIndex: firstBlockStart, endIndex: lastParaEnd },
+      },
+    });
+  }
+
+  requests.push({
+    updateParagraphStyle: {
+      range: { startIndex: firstBlockStart, endIndex: lastParaEnd },
+      paragraphStyle: { namedStyleType: 'NORMAL_TEXT' },
+      fields: 'namedStyleType',
+    },
+  });
+
+  if (lastTextEnd > firstBlockStart) {
+    requests.push({
+      updateTextStyle: {
+        range: { startIndex: firstBlockStart, endIndex: lastTextEnd },
+        textStyle: { bold: false, italic: false, underline: false },
+        fields: 'bold,italic,underline,weightedFontFamily,link',
+      },
+    });
+  }
+
+  for (const item of blockRanges) {
+    if (item.block.type === 'heading') {
+      requests.push({
+        updateParagraphStyle: {
+          range: { startIndex: item.start, endIndex: item.paraEnd },
+          paragraphStyle: { namedStyleType: `HEADING_${item.block.level}` },
+          fields: 'namedStyleType',
+        },
+      });
+    }
+
+    for (const { span, start, end } of item.spans) {
+      if (!span.bold && !span.italic && !span.underline && !span.code && !span.link) continue;
+      const textStyle: Record<string, unknown> = {};
+      const fields: string[] = [];
+      if (span.bold) {
+        textStyle.bold = true;
+        fields.push('bold');
+      }
+      if (span.italic) {
+        textStyle.italic = true;
+        fields.push('italic');
+      }
+      if (span.underline) {
+        textStyle.underline = true;
+        fields.push('underline');
+      }
+      if (span.code) {
+        textStyle.weightedFontFamily = { fontFamily: 'Courier New' };
+        fields.push('weightedFontFamily');
+      }
+      if (span.link) {
+        textStyle.link = { url: span.link };
+        fields.push('link');
+      }
+      requests.push({
+        updateTextStyle: {
+          range: { startIndex: start, endIndex: end },
+          textStyle,
+          fields: fields.join(','),
+        },
+      });
+    }
+  }
+
+  // Group contiguous list-items of the same ordered/unordered type
+  let listIdx = 0;
+  while (listIdx < blockRanges.length) {
+    const cur = blockRanges[listIdx];
+    if (cur.block.type !== 'list-item') {
+      listIdx++;
+      continue;
+    }
+    const ordered = cur.block.ordered;
+    let endIdx = listIdx;
+    while (endIdx + 1 < blockRanges.length) {
+      const nxt = blockRanges[endIdx + 1];
+      if (nxt.block.type === 'list-item' && nxt.block.ordered === ordered) {
+        endIdx++;
+      } else {
+        break;
+      }
+    }
+    requests.push({
+      createParagraphBullets: {
+        range: {
+          startIndex: blockRanges[listIdx].start,
+          endIndex: blockRanges[endIdx].paraEnd,
+        },
+        bulletPreset: ordered ? 'NUMBERED_DECIMAL_ALPHA_ROMAN' : 'BULLET_DISC_CIRCLE_SQUARE',
+      },
+    });
+    listIdx = endIdx + 1;
+  }
+
+  return requests;
 }

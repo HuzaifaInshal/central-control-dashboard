@@ -15,9 +15,16 @@ export function KindIcon({ kind }: { kind: DriveKind }) {
       </svg>
     );
   }
+  if (kind === 'sheet') {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="#3fb950" aria-hidden="true">
+        <path d="M6 2h9l5 5v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm2 8v8h8v-8H8Zm2 2h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Z" />
+      </svg>
+    );
+  }
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="#3fb950" aria-hidden="true">
-      <path d="M6 2h9l5 5v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm2 8v8h8v-8H8Zm2 2h2v2h-2v-2Zm4 0h2v2h-2v-2Zm-4 4h2v2h-2v-2Zm4 0h2v2h-2v-2Z" />
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="#d2a8ff" aria-hidden="true">
+      <path d="M6 2h8l6 6v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5L13 3.5Z" />
     </svg>
   );
 }

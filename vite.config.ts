@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'LiteHub — Low-Data Workspace',
         short_name: 'LiteHub',
-        description: 'Ultra-low-data Drive, Docs, Sheets & YouTube workspace',
+        description: 'Ultra-low-data Google Drive, Docs & Sheets productivity workspace',
         theme_color: '#0d1117',
         background_color: '#0d1117',
         display: 'standalone',
