@@ -271,7 +271,9 @@ export function YouTubeView() {
           {playerMounted && (
             <>
               <div class="alert">
-                Tip: Tap the ⚙ gear icon inside the player to set 144p / 240p / 360p on mobile data.
+                Tip: Tap ⚙ inside the player to set 144p/240p/360p. If video playback is blocked on
+                restricted Wi-Fi (e.g. a library firewall blocking <code>youtube-nocookie.com</code>),
+                use <strong>Read Transcript</strong> above.
               </div>
               <div class="video-frame-wrap">
                 <iframe

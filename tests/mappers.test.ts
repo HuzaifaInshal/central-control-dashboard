@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { decryptPayload, encryptPayload, parseCookies } from '../api/_lib/cryptoCookie.js';
-import { mapGoogleDocToCompact } from '../shared/docsMapper.js';
+import {
+  blocksToMarkdown,
+  buildDocBatchRequests,
+  mapGoogleDocToCompact,
+  markdownToBlocks,
+} from '../shared/docsMapper.js';
 import {
   a1CellRef,
   buildCompactSheet,
@@ -94,6 +99,7 @@ test('docsMapper maps headings, lists, formatting, tables, and complex flags', (
 
   assert.equal(compact.id, 'doc-1');
   assert.equal(compact.hasComplexElements, true);
+  assert.equal(compact.canEditFull, false);
   assert.equal(compact.blocks[0]?.type, 'heading');
   assert.deepEqual(compact.blocks[1], {
     type: 'paragraph',
@@ -115,6 +121,35 @@ test('docsMapper maps headings, lists, formatting, tables, and complex flags', (
     spans: [{ text: 'Bullet point' }],
   });
   assert.equal(compact.blocks[4]?.type, 'table');
+});
+
+test('docsMapper round-trips markdown and builds replace/append batchUpdate requests', () => {
+  const md = '# Title\n\nHello **bold** and [link](https://example.com)\n\n- First\n- Second';
+  const blocks = markdownToBlocks(md);
+  assert.equal(blocks.length, 4);
+  assert.equal(blocksToMarkdown(blocks), md);
+
+  const replaceReqs = buildDocBatchRequests(blocks, 20, 'replace');
+  assert.deepEqual(replaceReqs[0], {
+    deleteContentRange: { range: { startIndex: 1, endIndex: 19 } },
+  });
+  assert.deepEqual(replaceReqs[1], {
+    insertText: {
+      location: { index: 1 },
+      text: 'Title\nHello bold and link\nFirst\nSecond',
+    },
+  });
+  const bulletReq = replaceReqs.find((r) => 'createParagraphBullets' in r);
+  assert.ok(bulletReq);
+
+  const appendReqs = buildDocBatchRequests(markdownToBlocks('Appended note'), 12, 'append');
+  assert.deepEqual(appendReqs[0], {
+    insertText: {
+      location: { index: 11 },
+      text: '\nAppended note',
+    },
+  });
+  assert.ok(appendReqs.some((r) => 'deleteParagraphBullets' in r));
 });
 
 test('sheetsMapper converts columns, omits empty formula matrix, and deduplicates edits', () => {
@@ -194,4 +229,60 @@ test('cryptoCookie encrypts, decrypts, and rejects tampering', () => {
   } as never);
   assert.equal(parsed.litehub_session, token);
   assert.equal(parsed.foo, 'bar');
+});
+
+test('docsMapper converts markdown to blocks and generates replace/append batchUpdate requests', () => {
+  const md = [
+    '# Weekly Plan',
+    '',
+    'Focus on **clients** and *scripts* with `cli` and [docs](https://example.com).',
+    '',
+    '- Item A',
+    '- Item B',
+    '',
+    '1. First',
+    '2. Second',
+  ].join('\n');
+
+  const blocks = markdownToBlocks(md);
+  assert.equal(blocks[0]?.type, 'heading');
+  assert.equal(blocks[1]?.type, 'paragraph');
+  assert.equal(blocks[2]?.type, 'list-item');
+  assert.equal(blocks[4]?.type, 'list-item');
+
+  const roundTrip = blocksToMarkdown(blocks);
+  assert.match(roundTrip, /# Weekly Plan/);
+  assert.match(roundTrip, /\*\*clients\*\*/);
+  assert.match(roundTrip, /\[docs\]\(https:\/\/example\.com\)/);
+
+  const replaceReqs = buildDocBatchRequests(blocks, 25, 'replace');
+  assert.deepEqual(replaceReqs[0], {
+    deleteContentRange: { range: { startIndex: 1, endIndex: 24 } },
+  });
+  assert.equal(
+    (replaceReqs[1] as { insertText: { location: { index: number } } }).insertText.location.index,
+    1,
+  );
+  const bulletReqs = replaceReqs.filter((r) => 'createParagraphBullets' in r);
+  assert.equal(bulletReqs.length, 2);
+
+  const appendReqs = buildDocBatchRequests(markdownToBlocks('## Appendix\nNew note'), 30, 'append');
+  assert.equal(
+    (appendReqs[0] as { insertText: { location: { index: number }; text: string } }).insertText
+      .location.index,
+    29,
+  );
+  assert.equal(appendReqs.some((r) => 'deleteParagraphBullets' in r), true);
+  assert.equal(appendReqs.some((r) => 'deleteContentRange' in r), false);
+
+  const plainDoc = mapGoogleDocToCompact({
+    documentId: 'd2',
+    body: {
+      content: [
+        { startIndex: 1, endIndex: 10, paragraph: { elements: [{ textRun: { content: 'Hi\n' } }] } },
+      ],
+    },
+  });
+  assert.equal(plainDoc.canEditFull, true);
+  assert.equal(plainDoc.bodyEndIndex, 10);
 });
