@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'LiteHub — Low-Data Workspace',
         short_name: 'LiteHub',
         description: 'Ultra-low-data Google Drive, Docs & Sheets productivity workspace',
-        theme_color: '#0d1117',
-        background_color: '#0d1117',
+        theme_color: '#ffffff',
+        background_color: '#f4f7fc',
         display: 'standalone',
         icons: [
           {

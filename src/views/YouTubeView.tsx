@@ -13,7 +13,7 @@ type SubTab = 'queue' | 'search' | 'playlists';
 function formatSec(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 export function YouTubeView() {
@@ -173,56 +173,75 @@ export function YouTubeView() {
 
   function renderVideoList(items: YouTubeVideoSummary[]) {
     if (items.length === 0) {
-      return <div class="list-item muted">No videos yet.</div>;
+      return <div class="file-row muted">No videos yet.</div>;
     }
-    return items.map((v) => (
-      <div key={v.id} class="list-item">
-        <div class="grow" style={{ cursor: 'pointer' }} onClick={() => selectVideo(v)}>
+    return items.map((v, idx) => (
+      <div
+        key={v.id}
+        class={`file-row${selectedVideo?.id === v.id ? ' selected' : ''}`}
+        onClick={() => selectVideo(v)}
+      >
+        <span class="muted" style={{ width: '20px', fontWeight: 600 }}>
+          {idx + 1}
+        </span>
+        <div class="grow" style={{ minWidth: 0 }}>
           <div class="item-title">{v.title}</div>
-          <div class="muted">
-            {v.channelTitle}
-            {v.duration ? ` · ${v.duration}` : ''}
-          </div>
+          <div class="muted">{v.channelTitle}</div>
         </div>
-        <button type="button" onClick={() => void toggleQueue(v)}>
-          {isQueued(v.id) ? 'Saved ✓' : '+ Queue'}
-        </button>
-        <button type="button" class="primary" onClick={() => selectVideo(v)}>
-          Open
-        </button>
+        {v.duration && <span class="badge">{v.duration}</span>}
+        <div class="row" style={{ gap: '6px' }} onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            class={isQueued(v.id) ? 'badge blue' : ''}
+            style={{ minHeight: '30px', padding: '3px 10px' }}
+            onClick={() => void toggleQueue(v)}
+          >
+            {isQueued(v.id) ? 'Saved ✓' : '+ Queue'}
+          </button>
+          <button
+            type="button"
+            style={{ minHeight: '30px', padding: '3px 10px' }}
+            onClick={() => selectVideo(v)}
+          >
+            Open
+          </button>
+        </div>
       </div>
     ));
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      <div class="card row" style={{ justifyContent: 'space-between' }}>
-        <div class="row">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div class="card" style={{ paddingBottom: 0 }}>
+        <div class="row" style={{ justifyContent: 'space-between', marginBottom: '6px' }}>
+          <strong style={{ fontSize: '15px' }}>Data-Saver YouTube Hub</strong>
+          <button type="button" onClick={() => void loadQueue(true)} disabled={loading}>
+            ↻ Sync Queue
+          </button>
+        </div>
+        <div class="yt-tabs">
           <button
             type="button"
-            class={subTab === 'queue' ? 'primary' : ''}
+            class={`yt-tab${subTab === 'queue' ? ' active' : ''}`}
             onClick={() => setSubTab('queue')}
           >
             Queue ({queue.length})
           </button>
           <button
             type="button"
-            class={subTab === 'search' ? 'primary' : ''}
+            class={`yt-tab${subTab === 'search' ? ' active' : ''}`}
             onClick={() => setSubTab('search')}
           >
             Search / URL
           </button>
           <button
             type="button"
-            class={subTab === 'playlists' ? 'primary' : ''}
+            class={`yt-tab${subTab === 'playlists' ? ' active' : ''}`}
             onClick={() => void openPlaylists()}
           >
             Playlists
           </button>
         </div>
-        <button type="button" onClick={() => void loadQueue(true)} disabled={loading}>
-          ↻ Sync Queue
-        </button>
       </div>
 
       {error && <div class="alert error">{error}</div>}
@@ -231,7 +250,8 @@ export function YouTubeView() {
         <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
             <div class="grow">
-              <strong>{selectedVideo.title}</strong>
+              <div class="muted" style={{ fontWeight: 600 }}>Focused Video Deck</div>
+              <strong style={{ fontSize: '16px' }}>{selectedVideo.title}</strong>
               <div class="muted">
                 {selectedVideo.channelTitle}
                 {selectedVideo.duration ? ` · ${selectedVideo.duration}` : ''}
@@ -254,7 +274,7 @@ export function YouTubeView() {
               class={playerMounted ? 'danger' : 'primary'}
               onClick={() => setPlayerMounted((p) => !p)}
             >
-              {playerMounted ? 'Unload Video Player' : 'Load Video Player'}
+              {playerMounted ? 'Unload Video Player' : 'Load Video Player (On Tap)'}
             </button>
             <button
               type="button"
@@ -270,7 +290,7 @@ export function YouTubeView() {
 
           {playerMounted && (
             <>
-              <div class="alert">
+              <div class="alert info">
                 Tip: Tap ⚙ inside the player to set 144p/240p/360p. If video playback is blocked on
                 restricted Wi-Fi (e.g. a library firewall blocking <code>youtube-nocookie.com</code>),
                 use <strong>Read Transcript</strong> above.
@@ -286,25 +306,6 @@ export function YouTubeView() {
             </>
           )}
 
-          {isQueued(selectedVideo.id) && (
-            <div class="row">
-              <input
-                class="grow"
-                type="text"
-                placeholder="Quick note (saved to Drive appDataFolder)..."
-                value={noteInput}
-                onInput={(e) => setNoteInput((e.target as HTMLInputElement).value)}
-              />
-              <button
-                type="button"
-                class="success"
-                onClick={() => void saveVideoNote(selectedVideo.id)}
-              >
-                Save Note
-              </button>
-            </div>
-          )}
-
           {transcript && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div class="row">
@@ -315,10 +316,10 @@ export function YouTubeView() {
                   value={transcriptFilter}
                   onInput={(e) => setTranscriptFilter((e.target as HTMLInputElement).value)}
                 />
-                <span class="badge">{transcript.language}</span>
+                <span class="badge blue">{transcript.language}</span>
               </div>
               {transcript.unavailableReason && (
-                <div class="alert">{transcript.unavailableReason}</div>
+                <div class="alert info">{transcript.unavailableReason}</div>
               )}
               <div class="transcript-box">
                 {transcript.segments
@@ -329,21 +330,38 @@ export function YouTubeView() {
                   )
                   .map((s, idx) => (
                     <div key={idx} style={{ fontSize: '13px' }}>
-                      <span class="muted" style={{ marginRight: '8px' }}>
-                        [{formatSec(s.startSec)}]
-                      </span>
+                      <span class="ts-pill">{formatSec(s.startSec)}</span>
                       <span>{s.text}</span>
                     </div>
                   ))}
               </div>
             </div>
           )}
+
+          {isQueued(selectedVideo.id) && (
+            <div class="row">
+              <input
+                class="grow"
+                type="text"
+                placeholder="Save note to Queue (stored in Drive appDataFolder)..."
+                value={noteInput}
+                onInput={(e) => setNoteInput((e.target as HTMLInputElement).value)}
+              />
+              <button
+                type="button"
+                class="primary"
+                onClick={() => void saveVideoNote(selectedVideo.id)}
+              >
+                Save Note
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {subTab === 'queue' && (
-        <div class="card" style={{ padding: 0 }}>
-          {!queueLoaded && loading && <div class="list-item muted">Loading saved queue...</div>}
+        <div class="file-table-wrap">
+          {!queueLoaded && loading && <div class="file-row muted">Loading saved queue...</div>}
           {queueLoaded && renderVideoList(queue)}
         </div>
       )}
@@ -359,24 +377,26 @@ export function YouTubeView() {
               onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
             />
             <button type="submit" class="primary" disabled={loading || !query.trim()}>
-              {loading ? '...' : 'Go'}
+              {loading ? '...' : 'Search'}
             </button>
           </form>
-          <div class="card" style={{ padding: 0 }}>
-            {renderVideoList(searchResults)}
-          </div>
+          <div class="file-table-wrap">{renderVideoList(searchResults)}</div>
         </>
       )}
 
       {subTab === 'playlists' && (
         <>
-          <div class="card" style={{ padding: 0 }}>
+          <div class="file-table-wrap">
             {playlists.length === 0 && !loading && (
-              <div class="list-item muted">No playlists found on this account.</div>
+              <div class="file-row muted">No playlists found on this account.</div>
             )}
             {playlists.map((pl) => (
-              <div key={pl.id} class="list-item">
-                <div class="grow" style={{ cursor: 'pointer' }} onClick={() => void loadPlaylistVideos(pl.id)}>
+              <div
+                key={pl.id}
+                class={`file-row${activePlaylist === pl.id ? ' selected' : ''}`}
+                onClick={() => void loadPlaylistVideos(pl.id)}
+              >
+                <div class="grow">
                   <div class="item-title">{pl.title}</div>
                   <div class="muted">{pl.itemCount} videos</div>
                 </div>
@@ -390,11 +410,7 @@ export function YouTubeView() {
               </div>
             ))}
           </div>
-          {activePlaylist && (
-            <div class="card" style={{ padding: 0 }}>
-              {renderVideoList(playlistItems)}
-            </div>
-          )}
+          {activePlaylist && <div class="file-table-wrap">{renderVideoList(playlistItems)}</div>}
         </>
       )}
     </div>

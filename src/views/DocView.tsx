@@ -143,45 +143,47 @@ export function DocView({ docId, initialName, onBack }: Props) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div class="card row" style={{ justifyContent: 'space-between' }}>
         <div class="row">
           <button type="button" onClick={onBack}>
             ← Drive
           </button>
-          <strong>{doc?.title ?? initialName ?? 'Google Doc'}</strong>
-          {fromCache && <span class="badge">Cached</span>}
+          <strong style={{ fontSize: '15px' }}>{doc?.title ?? initialName ?? 'Google Doc'}</strong>
+          {fromCache && <span class="badge blue">Cached</span>}
           {hasSavedDraft && <span class="badge dirty">Local draft</span>}
         </div>
         <div class="row">
-          {doc && !editing && (
-            <button type="button" class="primary" onClick={() => void startEditing()}>
-              {doc.canEditFull ? 'Edit' : '+ Append'}
-            </button>
+          {doc && (
+            <div class="segmented">
+              <button
+                type="button"
+                class={!editing ? 'active' : ''}
+                onClick={() => setEditing(false)}
+              >
+                Read
+              </button>
+              <button
+                type="button"
+                class={editing ? 'active' : ''}
+                onClick={() => void startEditing()}
+              >
+                {doc.canEditFull ? 'Edit' : '+ Append'}
+              </button>
+            </div>
           )}
           {editing && (
-            <>
-              <button
-                type="button"
-                class="success"
-                disabled={saving}
-                onClick={() => void handleSave()}
-              >
-                {saving ? 'Saving...' : doc?.canEditFull ? 'Save' : 'Append'}
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  setEditing(false);
-                }}
-              >
-                Cancel
-              </button>
-            </>
+            <button
+              type="button"
+              class="success"
+              disabled={saving}
+              onClick={() => void handleSave()}
+            >
+              {saving ? 'Saving...' : doc?.canEditFull ? 'Save to Docs' : 'Append'}
+            </button>
           )}
           <button type="button" onClick={() => void load(true)} disabled={loading || saving}>
-            {loading ? '...' : '↻'}
+            {loading ? '...' : '↻ Sync'}
           </button>
           <a
             href={`https://docs.google.com/document/d/${encodeURIComponent(docId)}/edit`}
@@ -194,26 +196,26 @@ export function DocView({ docId, initialName, onBack }: Props) {
       </div>
 
       {doc?.hasComplexElements && (
-        <div class="alert">
+        <div class="alert info">
           This doc contains tables, images, drawings, or equations. Full-body editing is locked to
           prevent data loss—use <strong>+ Append</strong> to add text at the end, or open Native
           Docs.
         </div>
       )}
 
-      {notice && <div class="alert" style={{ borderColor: '#2ea043', color: '#3fb950' }}>{notice}</div>}
+      {notice && <div class="alert success">{notice}</div>}
       {error && <div class="alert error">{error}</div>}
       {loading && !doc && <div class="card muted">Loading document...</div>}
 
       {editing && doc && (
-        <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxWidth: '780px' }}>
           <div class="row" style={{ gap: '6px' }}>
             <button type="button" onClick={() => insertSnippet('# ')}>H1</button>
             <button type="button" onClick={() => insertSnippet('## ')}>H2</button>
-            <button type="button" onClick={() => insertSnippet('**', '**')}>B</button>
-            <button type="button" onClick={() => insertSnippet('*', '*')}>I</button>
+            <button type="button" onClick={() => insertSnippet('**', '**')}><strong>B</strong></button>
+            <button type="button" onClick={() => insertSnippet('*', '*')}><em>I</em></button>
             <button type="button" onClick={() => insertSnippet('`', '`')}>Code</button>
-            <button type="button" onClick={() => insertSnippet('- ')}>• List</button>
+            <button type="button" onClick={() => insertSnippet('- ')}>Bullet List</button>
             <button type="button" onClick={() => insertSnippet('1. ')}>1. List</button>
             <button type="button" onClick={() => insertSnippet('[', '](https://)')}>Link</button>
             {hasSavedDraft && (
@@ -232,8 +234,8 @@ export function DocView({ docId, initialName, onBack }: Props) {
           </div>
           <div class="muted">
             {doc.canEditFull
-              ? 'Markdown editor (syncs headings, lists, bold, italic, code & links to Google Docs).'
-              : 'Append mode: text entered below will be appended to the end of the document.'}
+              ? 'Markdown editor — syncs headings, lists, bold, italic, code & links directly to Google Docs.'
+              : 'Append mode — text below will be added safely to the end of the document.'}
           </div>
           <textarea
             ref={editorRef}
@@ -281,7 +283,7 @@ export function DocView({ docId, initialName, onBack }: Props) {
                     paddingLeft: `${16 + block.nesting * 18}px`,
                     margin: '4px 0',
                     display: 'flex',
-                    gap: '6px',
+                    gap: '8px',
                   }}
                 >
                   <span class="muted">{block.ordered ? `${ordinal}.` : '•'}</span>

@@ -21,7 +21,6 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  // Selected 1-based cell coordinates in the sheet
   const [sel, setSel] = useState<{ row: number; col: number }>({ row: 1, col: 1 });
   const [dirty, setDirty] = useState<Record<string, string>>({});
   const [appendText, setAppendText] = useState('');
@@ -149,20 +148,20 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
   const baseRow = sheet?.startRow ?? 1;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       <div class="card row" style={{ justifyContent: 'space-between' }}>
         <div class="row">
           <button type="button" onClick={onBack}>
             ← Drive
           </button>
-          <strong>{sheet?.title ?? initialName ?? 'Google Sheet'}</strong>
-          {fromCache && <span class="badge">Cached</span>}
+          <strong style={{ fontSize: '15px' }}>{sheet?.title ?? initialName ?? 'Google Sheet'}</strong>
+          {fromCache && <span class="badge green">Cached</span>}
           {dirtyCount > 0 && <span class="badge dirty">{dirtyCount} unsaved</span>}
         </div>
         <div class="row">
           <button
             type="button"
-            class="success"
+            class="primary"
             disabled={dirtyCount === 0 || saving}
             onClick={() => void handleSave()}
           >
@@ -173,7 +172,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
             onClick={() => void load(activeTab, startRow, true)}
             disabled={loading}
           >
-            ↻
+            ↻ Sync
           </button>
           <a
             href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`}
@@ -186,26 +185,28 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
       </div>
 
       {sheet && (
-        <div class="card row" style={{ gap: '6px' }}>
-          {sheet.tabs.map((tab) => (
-            <button
-              key={tab.sheetId}
-              type="button"
-              class={tab.title === sheet.activeTab ? 'primary' : ''}
-              onClick={() => {
-                if (dirtyCount > 0 && !window.confirm('Discard unsaved edits on this tab?')) return;
-                setDirty({});
-                setStartRow(1);
-                setSel({ row: 1, col: 1 });
-                void load(tab.title, 1, false);
-              }}
-            >
-              {tab.title}
+        <div class="card row" style={{ justifyContent: 'space-between', padding: '8px 12px' }}>
+          <div class="row" style={{ gap: '6px' }}>
+            {sheet.tabs.map((tab) => (
+              <button
+                key={tab.sheetId}
+                type="button"
+                class={tab.title === sheet.activeTab ? 'primary' : ''}
+                onClick={() => {
+                  if (dirtyCount > 0 && !window.confirm('Discard unsaved edits on this tab?')) return;
+                  setDirty({});
+                  setStartRow(1);
+                  setSel({ row: 1, col: 1 });
+                  void load(tab.title, 1, false);
+                }}
+              >
+                {tab.title}
+              </button>
+            ))}
+            <button type="button" class="ghost" onClick={() => void handleAddTab()}>
+              + Tab
             </button>
-          ))}
-          <button type="button" onClick={() => void handleAddTab()}>
-            + Tab
-          </button>
+          </div>
           <button type="button" onClick={() => setShowAppend((v) => !v)}>
             + Row
           </button>
@@ -217,7 +218,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
           <input
             class="grow"
             type="text"
-            placeholder="Comma-separated row values (e.g. Task, 50, Done)"
+            placeholder="Comma-separated row values (e.g. Acme Co, Landing Page, 450, Paid)"
             value={appendText}
             onInput={(e) => setAppendText((e.target as HTMLInputElement).value)}
           />
@@ -227,14 +228,25 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
         </form>
       )}
 
-      <div class="card row">
-        <span class="badge" style={{ minWidth: '48px', textAlign: 'center', fontWeight: 700 }}>
+      <div class="card row" style={{ padding: '8px 12px' }}>
+        <span
+          class="badge"
+          style={{
+            minWidth: '52px',
+            textAlign: 'center',
+            fontWeight: 700,
+            fontFamily: 'ui-monospace, monospace',
+            borderRadius: '6px',
+            padding: '5px 8px',
+          }}
+        >
           {columnIndexToLetter(sel.col)}
           {sel.row}
         </span>
         <input
           class="grow"
           type="text"
+          style={{ fontFamily: 'ui-monospace, monospace' }}
           placeholder="Value or =FORMULA(...)"
           value={getCellEditInput(sel.row, sel.col)}
           onInput={(e) => updateCell(sel.row, sel.col, (e.target as HTMLInputElement).value)}
@@ -291,9 +303,9 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
       </div>
 
       {sheet && (
-        <div class="row" style={{ justifyContent: 'space-between' }}>
+        <div class="card row" style={{ justifyContent: 'space-between', padding: '8px 12px' }}>
           <span class="muted">
-            Showing rows {startRow}–{startRow + displayRows - 1} (sheet total: {sheet.totalRows})
+            Showing rows {startRow}–{startRow + displayRows - 1} of {sheet.totalRows}
           </span>
           <div class="row">
             <button
