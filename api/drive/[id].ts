@@ -4,6 +4,7 @@ import { requireGoogleAuth } from '../_lib/googleAuth.js';
 import { getQueryParam, readJsonBody, sendError, sendJson } from '../_lib/http.js';
 
 const MAX_TEXT_PREVIEW_BYTES = 256 * 1024;
+const MAX_RAW_MEDIA_BYTES = 4.2 * 1024 * 1024;
 
 function isTextPreviewable(mimeType: string, name: string): boolean {
   if (mimeType.startsWith('text/')) return true;
@@ -15,6 +16,11 @@ function isTextPreviewable(mimeType: string, name: string): boolean {
     return true;
   }
   return /\.(txt|md|csv|json|xml|yaml|yml|log|ini|ts|tsx|js|py|html|css)$/i.test(name);
+}
+
+function isMediaViewable(mimeType: string, name: string): boolean {
+  if (mimeType === 'application/pdf' || mimeType.startsWith('image/')) return true;
+  return /\.(pdf|png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(name);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
@@ -33,14 +39,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const drive = createDriveClient({ version: 'v3', auth: session.auth });
 
   if (req.method === 'GET') {
+    const rawMode = getQueryParam(req, 'raw') === '1';
+
     try {
       const meta = await drive.files.get({
         fileId: id,
         fields: 'id,name,mimeType,size,modifiedTime,webViewLink',
       });
-      const mimeType = meta.data.mimeType ?? '';
+      const mimeType = meta.data.mimeType ?? 'application/octet-stream';
       const name = meta.data.name ?? 'file';
       const sizeBytes = meta.data.size ? Number(meta.data.size) : 0;
+
+      if (rawMode) {
+        if (!isMediaViewable(mimeType, name)) {
+          sendError(res, 415, 'Inline viewer supports PDF and image files.');
+          return;
+        }
+        if (sizeBytes > MAX_RAW_MEDIA_BYTES) {
+          sendError(
+            res,
+            413,
+            `File is ${(sizeBytes / (1024 * 1024)).toFixed(1)} MB (inline limit is 4.2 MB; open in Google Drive instead).`,
+          );
+          return;
+        }
+        const mediaRes = await drive.files.get(
+          { fileId: id, alt: 'media' },
+          { responseType: 'arraybuffer' },
+        );
+        const buf = Buffer.from(mediaRes.data as ArrayBuffer);
+        res.status(200);
+        res.setHeader('Content-Type', mimeType);
+        res.setHeader('Content-Disposition', `inline; filename="${name.replace(/"/g, '')}"`);
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.send(buf);
+        return;
+      }
 
       if (!isTextPreviewable(mimeType, name)) {
         sendError(res, 415, 'Preview is only supported for plain-text files to save mobile data.');
@@ -68,7 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         content: String(contentRes.data ?? ''),
       });
     } catch (err) {
-      sendError(res, 500, err instanceof Error ? err.message : 'Failed to preview file');
+      sendError(res, 500, err instanceof Error ? err.message : 'Failed to load file');
     }
     return;
   }

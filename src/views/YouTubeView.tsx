@@ -1,3 +1,4 @@
+import { RefreshCw, Search, X } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type {
   YouTubePlaylistSummary,
@@ -16,7 +17,7 @@ function formatSec(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function YouTubeView() {
+export function YouTubeView({ compact = false }: { compact?: boolean }) {
   const [subTab, setSubTab] = useState<SubTab>('queue');
   const [queue, setQueue] = useState<YouTubeQueueItem[]>([]);
   const [queueLoaded, setQueueLoaded] = useState(false);
@@ -178,32 +179,27 @@ export function YouTubeView() {
     return items.map((v, idx) => (
       <div
         key={v.id}
-        class={`file-row${selectedVideo?.id === v.id ? ' selected' : ''}`}
+        class={`file-row privacy-row${selectedVideo?.id === v.id ? ' selected' : ''}`}
         onClick={() => selectVideo(v)}
       >
-        <span class="muted" style={{ width: '20px', fontWeight: 600 }}>
-          {idx + 1}
-        </span>
+        {!compact && (
+          <span class="muted" style={{ width: '20px', fontWeight: 600 }}>
+            {idx + 1}
+          </span>
+        )}
         <div class="grow" style={{ minWidth: 0 }}>
-          <div class="item-title">{v.title}</div>
-          <div class="muted">{v.channelTitle}</div>
+          <div class="item-title privacy-mask">{v.title}</div>
+          <div class="muted privacy-mask">{v.channelTitle}</div>
         </div>
         {v.duration && <span class="badge">{v.duration}</span>}
-        <div class="row" style={{ gap: '6px' }} onClick={(e) => e.stopPropagation()}>
+        <div class="row" style={{ gap: '4px' }} onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             class={isQueued(v.id) ? 'badge blue' : ''}
-            style={{ minHeight: '30px', padding: '3px 10px' }}
+            style={{ minHeight: '28px', padding: '2px 8px' }}
             onClick={() => void toggleQueue(v)}
           >
             {isQueued(v.id) ? 'Saved ✓' : '+ Queue'}
-          </button>
-          <button
-            type="button"
-            style={{ minHeight: '30px', padding: '3px 10px' }}
-            onClick={() => selectVideo(v)}
-          >
-            Open
           </button>
         </div>
       </div>
@@ -214,9 +210,11 @@ export function YouTubeView() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div class="card" style={{ paddingBottom: 0 }}>
         <div class="row" style={{ justifyContent: 'space-between', marginBottom: '6px' }}>
-          <strong style={{ fontSize: '15px' }}>Data-Saver YouTube Hub</strong>
+          <strong style={{ fontSize: compact ? '13.5px' : '15px' }}>
+            Research &amp; Media Hub
+          </strong>
           <button type="button" onClick={() => void loadQueue(true)} disabled={loading}>
-            ↻ Sync Queue
+            <RefreshCw size={13} /> Sync
           </button>
         </div>
         <div class="yt-tabs">
@@ -232,7 +230,7 @@ export function YouTubeView() {
             class={`yt-tab${subTab === 'search' ? ' active' : ''}`}
             onClick={() => setSubTab('search')}
           >
-            Search / URL
+            Search
           </button>
           <button
             type="button"
@@ -247,24 +245,26 @@ export function YouTubeView() {
       {error && <div class="alert error">{error}</div>}
 
       {selectedVideo && (
-        <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div class="card privacy-surface" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
             <div class="grow">
-              <div class="muted" style={{ fontWeight: 600 }}>Focused Video Deck</div>
-              <strong style={{ fontSize: '16px' }}>{selectedVideo.title}</strong>
-              <div class="muted">
+              <strong class="privacy-mask" style={{ fontSize: '14px' }}>
+                {selectedVideo.title}
+              </strong>
+              <div class="muted privacy-mask">
                 {selectedVideo.channelTitle}
                 {selectedVideo.duration ? ` · ${selectedVideo.duration}` : ''}
               </div>
             </div>
             <button
               type="button"
+              class="icon-btn"
               onClick={() => {
                 setPlayerMounted(false);
                 setSelectedVideo(null);
               }}
             >
-              Close
+              <X size={14} />
             </button>
           </div>
 
@@ -274,28 +274,27 @@ export function YouTubeView() {
               class={playerMounted ? 'danger' : 'primary'}
               onClick={() => setPlayerMounted((p) => !p)}
             >
-              {playerMounted ? 'Unload Video Player' : 'Load Video Player (On Tap)'}
+              {playerMounted ? 'Unload Player' : 'Load Video'}
             </button>
             <button
               type="button"
               onClick={() => void loadTranscript(selectedVideo.id)}
               disabled={loading}
             >
-              {transcript ? 'Transcript Loaded' : 'Read Transcript (Low Data)'}
+              {transcript ? 'Transcript Loaded' : 'Read Transcript'}
             </button>
             <button type="button" onClick={() => void toggleQueue(selectedVideo)}>
-              {isQueued(selectedVideo.id) ? 'Remove from Queue' : '+ Save to Queue'}
+              {isQueued(selectedVideo.id) ? 'Unsave' : '+ Queue'}
             </button>
           </div>
 
           {playerMounted && (
             <>
               <div class="alert info">
-                Tip: Tap ⚙ inside the player to set 144p/240p/360p. If video playback is blocked on
-                restricted Wi-Fi (e.g. a library firewall blocking <code>youtube-nocookie.com</code>),
-                use <strong>Read Transcript</strong> above.
+                Tap ⚙ inside the player to set 144p/240p/360p. If blocked by a firewall, use{' '}
+                <strong>Read Transcript</strong> above.
               </div>
-              <div class="video-frame-wrap">
+              <div class="video-frame-wrap privacy-mask">
                 <iframe
                   src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(selectedVideo.id)}?rel=0&modestbranding=1`}
                   title={selectedVideo.title}
@@ -312,7 +311,7 @@ export function YouTubeView() {
                 <input
                   class="grow"
                   type="search"
-                  placeholder="Filter transcript text..."
+                  placeholder="Filter transcript..."
                   value={transcriptFilter}
                   onInput={(e) => setTranscriptFilter((e.target as HTMLInputElement).value)}
                 />
@@ -321,7 +320,7 @@ export function YouTubeView() {
               {transcript.unavailableReason && (
                 <div class="alert info">{transcript.unavailableReason}</div>
               )}
-              <div class="transcript-box">
+              <div class="transcript-box privacy-mask">
                 {transcript.segments
                   .filter(
                     (s) =>
@@ -329,7 +328,7 @@ export function YouTubeView() {
                       s.text.toLowerCase().includes(transcriptFilter.toLowerCase()),
                   )
                   .map((s, idx) => (
-                    <div key={idx} style={{ fontSize: '13px' }}>
+                    <div key={idx} style={{ fontSize: '12.5px' }}>
                       <span class="ts-pill">{formatSec(s.startSec)}</span>
                       <span>{s.text}</span>
                     </div>
@@ -341,9 +340,9 @@ export function YouTubeView() {
           {isQueued(selectedVideo.id) && (
             <div class="row">
               <input
-                class="grow"
+                class="grow privacy-mask"
                 type="text"
-                placeholder="Save note to Queue (stored in Drive appDataFolder)..."
+                placeholder="Save note to Queue..."
                 value={noteInput}
                 onInput={(e) => setNoteInput((e.target as HTMLInputElement).value)}
               />
@@ -352,7 +351,7 @@ export function YouTubeView() {
                 class="primary"
                 onClick={() => void saveVideoNote(selectedVideo.id)}
               >
-                Save Note
+                Save
               </button>
             </div>
           )}
@@ -372,12 +371,12 @@ export function YouTubeView() {
             <input
               class="grow"
               type="search"
-              placeholder="Search YouTube or paste a video URL / ID..."
+              placeholder="Search YouTube or paste URL / ID..."
               value={query}
               onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
             />
             <button type="submit" class="primary" disabled={loading || !query.trim()}>
-              {loading ? '...' : 'Search'}
+              <Search size={14} />
             </button>
           </form>
           <div class="file-table-wrap">{renderVideoList(searchResults)}</div>
@@ -388,16 +387,16 @@ export function YouTubeView() {
         <>
           <div class="file-table-wrap">
             {playlists.length === 0 && !loading && (
-              <div class="file-row muted">No playlists found on this account.</div>
+              <div class="file-row muted">No playlists found.</div>
             )}
             {playlists.map((pl) => (
               <div
                 key={pl.id}
-                class={`file-row${activePlaylist === pl.id ? ' selected' : ''}`}
+                class={`file-row privacy-row${activePlaylist === pl.id ? ' selected' : ''}`}
                 onClick={() => void loadPlaylistVideos(pl.id)}
               >
                 <div class="grow">
-                  <div class="item-title">{pl.title}</div>
+                  <div class="item-title privacy-mask">{pl.title}</div>
                   <div class="muted">{pl.itemCount} videos</div>
                 </div>
                 <button

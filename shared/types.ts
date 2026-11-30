@@ -22,23 +22,31 @@ export interface DocSpan {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strike?: boolean;
   code?: boolean;
+  color?: string;
+  bg?: string;
   link?: string;
 }
+
+export type DocAlign = 'left' | 'center' | 'right' | 'justify';
 
 export type DocBlock =
   | {
       type: 'heading';
       level: 1 | 2 | 3 | 4 | 5 | 6;
+      align?: DocAlign;
       spans: DocSpan[];
     }
   | {
       type: 'paragraph';
+      align?: DocAlign;
       spans: DocSpan[];
     }
   | {
       type: 'list-item';
       ordered: boolean;
+      checked?: boolean;
       nesting: number;
       spans: DocSpan[];
     }
@@ -67,6 +75,17 @@ export interface SheetTabInfo {
   columnCount: number;
 }
 
+export interface SheetCellStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  align?: 'left' | 'center' | 'right';
+  color?: string;
+  bg?: string;
+  numberFormat?: string;
+}
+
 export interface CompactSheet {
   id: string;
   title: string;
@@ -75,10 +94,14 @@ export interface CompactSheet {
   startRow: number;
   endRow: number;
   totalRows: number;
-  /** Display values (or formula string when cell contains a formula) */
+  /** Display values */
   values: string[][];
   /** Parallel formula matrix only when at least one cell in range has a formula */
   formulas?: (string | null)[][];
+  /** Sparse cell formatting keyed by "row1Based:col1Based" */
+  styles?: Record<string, SheetCellStyle>;
+  /** Column widths in pixels */
+  colWidths?: number[];
 }
 
 export interface SheetCellEdit {
@@ -88,6 +111,12 @@ export interface SheetCellEdit {
   col: number;
   /** Raw input value or formula (e.g. "=SUM(A1:A5)") */
   value: string;
+}
+
+export interface SheetStyleEdit {
+  row: number;
+  col: number;
+  style: SheetCellStyle;
 }
 
 export interface YouTubeVideoSummary {

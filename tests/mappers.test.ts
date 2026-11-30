@@ -11,9 +11,11 @@ import {
   a1CellRef,
   buildCompactSheet,
   buildSheetBatchData,
+  buildSheetStyleRequests,
   columnIndexToLetter,
   quoteSheetTitle,
 } from '../shared/sheetsMapper.js';
+import { compactBlocksToTiptap, tiptapToCompactBlocks } from '../src/lib/tiptapDocs.js';
 import {
   extractCaptionTracksFromHtml,
   formatIsoDuration,
@@ -170,7 +172,7 @@ test('sheetsMapper converts columns, omits empty formula matrix, and deduplicate
     formulaValues: [['Item', 'Cost'], ['Hosting', 0]],
   });
   assert.equal('formulas' in noFormulaSheet, false);
-  assert.equal(noFormulaSheet.values[0]?.length, 5);
+  assert.equal(noFormulaSheet.values[0]?.length, 8);
 
   const withFormulaSheet = buildCompactSheet({
     id: 's1',
@@ -285,4 +287,30 @@ test('docsMapper converts markdown to blocks and generates replace/append batchU
   });
   assert.equal(plainDoc.canEditFull, true);
   assert.equal(plainDoc.bodyEndIndex, 10);
+});
+
+test('tiptapDocs and sheet style mappers round-trip rich structures', () => {
+  const inputBlocks = [
+    { type: 'heading' as const, level: 2 as const, align: 'center' as const, spans: [{ text: 'Q4 Summary', bold: true }] },
+    { type: 'paragraph' as const, spans: [{ text: 'Total: ', italic: true }, { text: '$900', color: '#16a34a', bg: '#dcfce7' }] },
+    { type: 'list-item' as const, ordered: false, nesting: 0, spans: [{ text: 'Bullet A' }] },
+    {
+      type: 'table' as const,
+      rows: [
+        [[{ text: 'Col 1', bold: true }], [{ text: 'Col 2', bold: true }]],
+        [[{ text: 'A' }], [{ text: 'B' }]],
+      ],
+    },
+  ];
+  const tiptapJson = compactBlocksToTiptap(inputBlocks);
+  const outBlocks = tiptapToCompactBlocks(tiptapJson);
+  assert.equal(outBlocks.length, 4);
+  assert.equal(outBlocks[0]?.type, 'heading');
+  assert.equal(outBlocks[3]?.type, 'table');
+
+  const styleReqs = buildSheetStyleRequests(0, [
+    { row: 1, col: 2, style: { bold: true, align: 'center', color: '#2563eb', bg: '#dbeafe' } },
+  ]);
+  assert.equal(styleReqs.length, 1);
+  assert.ok('repeatCell' in styleReqs[0]);
 });

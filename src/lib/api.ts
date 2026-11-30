@@ -1,10 +1,12 @@
 import type {
   CompactDoc,
   CompactSheet,
+  DocBlock,
   DriveItem,
   DriveKind,
   DriveListResponse,
   SheetCellEdit,
+  SheetStyleEdit,
   SheetTabInfo,
   YouTubePlaylistSummary,
   YouTubeQueueItem,
@@ -110,17 +112,39 @@ export const api = {
       `/api/drive/${encodeURIComponent(id)}`,
     ),
 
+  fetchDriveBlob: async (id: string): Promise<{ blob: Blob; contentType: string }> => {
+    const res = await fetch(`/api/drive/${encodeURIComponent(id)}?raw=1`, {
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      let msg = `Failed to load file (${res.status})`;
+      try {
+        const j = (await res.json()) as { error?: string };
+        if (j.error) msg = j.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    recordTransfer(0, blob.size);
+    return {
+      blob,
+      contentType: res.headers.get('content-type') || blob.type || 'application/octet-stream',
+    };
+  },
+
   readDoc: (id: string) => apiFetch<CompactDoc>(`/api/docs/${encodeURIComponent(id)}`),
 
   saveDoc: (
     id: string,
     mode: 'replace' | 'append',
-    markdown: string,
+    blocks: DocBlock[],
     requiredRevisionId?: string,
   ) =>
     apiFetch<CompactDoc>(`/api/docs/${encodeURIComponent(id)}`, {
       method: 'POST',
-      body: JSON.stringify({ mode, markdown, requiredRevisionId }),
+      body: JSON.stringify({ mode, blocks, requiredRevisionId }),
     }),
 
   readSheet: (id: string, sheet?: string, startRow = 1, pageSize = 100) => {
@@ -132,12 +156,18 @@ export const api = {
     return apiFetch<CompactSheet>(`/api/sheets/${encodeURIComponent(id)}?${params.toString()}`);
   },
 
-  updateSheetCells: (id: string, sheetTitle: string, edits: SheetCellEdit[]) =>
+  updateSheetCells: (
+    id: string,
+    sheetTitle: string,
+    edits: SheetCellEdit[],
+    sheetId?: number,
+    styleEdits?: SheetStyleEdit[],
+  ) =>
     apiFetch<{ ok: boolean; updatedCells: number }>(
       `/api/sheets/${encodeURIComponent(id)}`,
       {
         method: 'POST',
-        body: JSON.stringify({ action: 'updateCells', sheetTitle, edits }),
+        body: JSON.stringify({ action: 'updateCells', sheetTitle, sheetId, edits, styleEdits }),
       },
     ),
 

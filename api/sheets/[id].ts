@@ -3,10 +3,12 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   buildCompactSheet,
   buildSheetBatchData,
+  buildSheetStyleRequests,
   columnIndexToLetter,
   quoteSheetTitle,
+  type RawSheetCellFormat,
 } from '../../shared/sheetsMapper.js';
-import type { SheetCellEdit, SheetTabInfo } from '../../shared/types.js';
+import type { SheetCellEdit, SheetStyleEdit, SheetTabInfo } from '../../shared/types.js';
 import { requireGoogleAuth } from '../_lib/googleAuth.js';
 import { getQueryParam, readJsonBody, sendError, sendJson } from '../_lib/http.js';
 
@@ -56,10 +58,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         (requestedTab ? tabs.find((t) => t.title === requestedTab) : undefined) ?? tabs[0];
 
       const endRow = Math.min(startRow + pageSize - 1, activeTabObj.rowCount);
-      const maxColLetter = columnIndexToLetter(Math.min(Math.max(activeTabObj.columnCount, 5), 52));
+      const maxColLetter = columnIndexToLetter(Math.min(Math.max(activeTabObj.columnCount, 8), 52));
       const range = `${quoteSheetTitle(activeTabObj.title)}!A${startRow}:${maxColLetter}${endRow}`;
 
-      const [displayRes, formulaRes] = await Promise.all([
+      const [displayRes, formulaRes, formatRes] = await Promise.all([
         sheetsApi.spreadsheets.values.get({
           spreadsheetId: id,
           range,
@@ -70,7 +72,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           range,
           valueRenderOption: 'FORMULA',
         }),
+        sheetsApi.spreadsheets.get({
+          spreadsheetId: id,
+          ranges: [range],
+          includeGridData: true,
+          fields:
+            'sheets(data(rowData(values(userEnteredFormat(textFormat(bold,italic,underline,strikethrough,foregroundColor),backgroundColor,horizontalAlignment,numberFormat/pattern))),columnMetadata(pixelSize)))',
+        }),
       ]);
+
+      const gridData = formatRes.data.sheets?.[0]?.data?.[0];
+      const gridRows = (gridData?.rowData ?? []) as Array<{
+        values?: Array<{ userEnteredFormat?: RawSheetCellFormat | null }> | null;
+      }>;
+      const colWidths = (gridData?.columnMetadata ?? []).map((c) => c.pixelSize ?? 110);
 
       const compact = buildCompactSheet({
         id,
@@ -81,6 +96,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         totalRows: activeTabObj.rowCount,
         displayValues: displayRes.data.values ?? [],
         formulaValues: formulaRes.data.values ?? [],
+        gridRows,
+        colWidths,
       });
 
       sendJson(res, 200, compact);
@@ -95,32 +112,47 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const body = await readJsonBody<{
         action?: 'updateCells' | 'appendRow' | 'addTab';
         sheetTitle?: string;
+        sheetId?: number;
         edits?: SheetCellEdit[];
+        styleEdits?: SheetStyleEdit[];
         values?: string[];
         title?: string;
       }>(req);
 
       if (body.action === 'updateCells') {
-        if (!body.sheetTitle || !Array.isArray(body.edits) || body.edits.length === 0) {
-          sendError(res, 400, 'sheetTitle and non-empty edits are required');
+        const hasEdits = Array.isArray(body.edits) && body.edits.length > 0;
+        const hasStyles = Array.isArray(body.styleEdits) && body.styleEdits.length > 0;
+        if (!body.sheetTitle || (!hasEdits && !hasStyles)) {
+          sendError(res, 400, 'sheetTitle and cell or style edits are required');
           return;
         }
-        const data = buildSheetBatchData(body.sheetTitle, body.edits);
-        if (data.length === 0) {
-          sendError(res, 400, 'No valid cell edits provided');
-          return;
+
+        let updatedCells = 0;
+        if (hasEdits) {
+          const data = buildSheetBatchData(body.sheetTitle, body.edits!);
+          if (data.length > 0) {
+            const updateRes = await sheetsApi.spreadsheets.values.batchUpdate({
+              spreadsheetId: id,
+              requestBody: {
+                valueInputOption: 'USER_ENTERED',
+                data,
+              },
+            });
+            updatedCells += updateRes.data.totalUpdatedCells ?? data.length;
+          }
         }
-        const updateRes = await sheetsApi.spreadsheets.values.batchUpdate({
-          spreadsheetId: id,
-          requestBody: {
-            valueInputOption: 'USER_ENTERED',
-            data,
-          },
-        });
-        sendJson(res, 200, {
-          ok: true,
-          updatedCells: updateRes.data.totalUpdatedCells ?? data.length,
-        });
+
+        if (hasStyles && typeof body.sheetId === 'number') {
+          const requests = buildSheetStyleRequests(body.sheetId, body.styleEdits!);
+          if (requests.length > 0) {
+            await sheetsApi.spreadsheets.batchUpdate({
+              spreadsheetId: id,
+              requestBody: { requests },
+            });
+          }
+        }
+
+        sendJson(res, 200, { ok: true, updatedCells });
         return;
       }
 

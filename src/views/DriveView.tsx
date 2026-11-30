@@ -1,3 +1,4 @@
+import { ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { DriveItem, DriveListResponse } from '../../shared/types.js';
 import { KindIcon } from '../components/Icons.js';
@@ -6,39 +7,43 @@ import { readCache, writeCache } from '../lib/cache.js';
 
 interface Props {
   onOpenFile: (item: DriveItem) => void;
+  onRequestNew: (folderId: string, folderName: string) => void;
   globalSearch: string;
   onGlobalSearchChange: (val: string) => void;
-  createOpenTick: number;
+  refreshTick: number;
 }
 
-type FilterMode = 'all' | 'workspace' | 'folders' | 'other';
-type CreatableKind = 'folder' | 'doc' | 'sheet';
+type FilterMode = 'all' | 'workspace' | 'folders' | 'media' | 'other';
 
 const fetchedThisSession = new Set<string>();
 
 function friendlyMime(item: DriveItem): string {
-  if (item.kind !== 'file') return item.kind === 'doc' ? 'Doc' : item.kind === 'sheet' ? 'Sheet' : 'Folder';
+  if (item.kind === 'folder') return 'Folder';
+  if (item.kind === 'doc') return 'Google Doc';
+  if (item.kind === 'sheet') return 'Google Sheet';
   const m = item.mimeType;
   if (m === 'application/vnd.google-apps.presentation') return 'Slides';
   if (m === 'application/vnd.google-apps.form') return 'Form';
-  if (m === 'application/pdf') return 'PDF';
-  if (m.startsWith('image/')) return 'Image';
+  if (m === 'application/pdf' || /\.pdf$/i.test(item.name)) return 'PDF';
+  if (m.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(item.name)) return 'Image';
   if (m.startsWith('video/')) return 'Video';
   if (m.startsWith('audio/')) return 'Audio';
   if (m.startsWith('text/') || m === 'application/json') return 'Text';
   return 'File';
 }
 
-function isLikelyTextFile(item: DriveItem): boolean {
-  if (item.mimeType.startsWith('text/')) return true;
+function isMediaOrText(item: DriveItem): boolean {
+  if (item.mimeType === 'application/pdf' || item.mimeType.startsWith('image/')) return true;
   if (
+    item.mimeType.startsWith('text/') ||
     item.mimeType === 'application/json' ||
-    item.mimeType === 'application/xml' ||
-    item.mimeType === 'application/javascript'
+    item.mimeType === 'application/xml'
   ) {
     return true;
   }
-  return /\.(txt|md|csv|json|xml|yaml|yml|log|ini|ts|tsx|js|py|html|css)$/i.test(item.name);
+  return /\.(pdf|png|jpe?g|gif|webp|svg|avif|txt|md|csv|json|xml|yaml|yml|log|ts|tsx|js|py|html|css)$/i.test(
+    item.name,
+  );
 }
 
 function formatDate(iso: string): string {
@@ -48,9 +53,10 @@ function formatDate(iso: string): string {
 
 export function DriveView({
   onOpenFile,
+  onRequestNew,
   globalSearch,
   onGlobalSearchChange,
-  createOpenTick,
+  refreshTick,
 }: Props) {
   const [folderId, setFolderId] = useState('root');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
@@ -58,22 +64,7 @@ export function DriveView({
   const [fromCache, setFromCache] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
   const [selected, setSelected] = useState<DriveItem | null>(null);
-  const [showCreateBar, setShowCreateBar] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newKind, setNewKind] = useState<CreatableKind>('sheet');
-  const [creating, setCreating] = useState(false);
-
-  const [previewItem, setPreviewItem] = useState<DriveItem | null>(null);
-  const [previewText, setPreviewText] = useState<string | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-
-  useEffect(() => {
-    if (createOpenTick > 0) {
-      setShowCreateBar((v) => !v);
-    }
-  }, [createOpenTick]);
 
   async function loadFolder(targetFolder: string, query: string, forceNetwork = false) {
     setError('');
@@ -110,29 +101,8 @@ export function DriveView({
   }
 
   useEffect(() => {
-    void loadFolder(folderId, globalSearch, false);
-  }, [folderId, globalSearch]);
-
-  async function handleCreate(e: Event) {
-    e.preventDefault();
-    const trimmed = newName.trim();
-    if (!trimmed || globalSearch) return;
-    setCreating(true);
-    setError('');
-    try {
-      const { item } = await api.createDriveItem(trimmed, newKind, folderId);
-      setNewName('');
-      setShowCreateBar(false);
-      await loadFolder(folderId, '', true);
-      if (item.kind === 'sheet' || item.kind === 'doc') {
-        onOpenFile(item);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Create failed');
-    } finally {
-      setCreating(false);
-    }
-  }
+    void loadFolder(folderId, globalSearch, refreshTick > 0);
+  }, [folderId, globalSearch, refreshTick]);
 
   async function handleRename(item: DriveItem) {
     const next = window.prompt('New name:', item.name);
@@ -156,56 +126,52 @@ export function DriveView({
     }
   }
 
-  async function openOtherFile(item: DriveItem) {
-    setPreviewItem(item);
-    setPreviewText(null);
-    setError('');
-    if (!isLikelyTextFile(item)) return;
-
-    setPreviewLoading(true);
-    try {
-      const res = await api.previewDriveFile(item.id);
-      setPreviewText(res.content);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Preview unavailable');
-    } finally {
-      setPreviewLoading(false);
-    }
-  }
-
   function openItem(item: DriveItem) {
     if (item.kind === 'folder') {
       onGlobalSearchChange('');
       setFolderId(item.id);
-    } else if (item.kind === 'doc' || item.kind === 'sheet') {
+    } else if (item.kind === 'doc' || item.kind === 'sheet' || isMediaOrText(item)) {
       onOpenFile(item);
-    } else {
-      void openOtherFile(item);
+    } else if (item.webViewLink) {
+      window.open(item.webViewLink, '_blank', 'noopener,noreferrer');
     }
   }
 
+  const currentFolderName =
+    data?.breadcrumbs?.[data.breadcrumbs.length - 1]?.name ?? 'My Drive';
   const allItems = data?.items ?? [];
   const quickFolders = allItems.filter((i) => i.kind === 'folder').slice(0, 3);
   const visibleItems = allItems.filter((item) => {
     if (filterMode === 'all') return true;
     if (filterMode === 'folders') return item.kind === 'folder';
     if (filterMode === 'workspace') return item.kind === 'doc' || item.kind === 'sheet';
+    if (filterMode === 'media') {
+      return (
+        item.mimeType === 'application/pdf' ||
+        item.mimeType.startsWith('image/') ||
+        /\.(pdf|png|jpe?g|gif|webp|svg|avif)$/i.test(item.name)
+      );
+    }
     return item.kind === 'file';
   });
 
   return (
     <div class="drive-grid">
       <div class="drive-main">
-        {/* Mobile search + create bar */}
+        {/* Header Breadcrumbs & Actions */}
         <div class="row" style={{ justifyContent: 'space-between' }}>
-          <div class="breadcrumbs">
+          <div class="row privacy-surface" style={{ gap: '4px', flexWrap: 'wrap' }}>
             {(data?.breadcrumbs ?? [{ id: 'root', name: 'My Drive' }]).map((b, idx, arr) => (
               <span key={b.id} class="row" style={{ gap: '4px' }}>
                 {idx > 0 && <span class="muted">/</span>}
                 <button
                   type="button"
-                  class="ghost"
-                  style={{ padding: '2px 8px', minHeight: '30px', fontWeight: idx === arr.length - 1 ? 700 : 500 }}
+                  class="ghost privacy-mask"
+                  style={{
+                    padding: '2px 8px',
+                    minHeight: '28px',
+                    fontWeight: idx === arr.length - 1 ? 700 : 500,
+                  }}
                   onClick={() => {
                     onGlobalSearchChange('');
                     setFolderId(b.id);
@@ -217,6 +183,7 @@ export function DriveView({
               </span>
             ))}
           </div>
+
           <div class="row">
             {fromCache && <span class="badge blue">Cached</span>}
             {globalSearch && (
@@ -226,64 +193,20 @@ export function DriveView({
             )}
             <button
               type="button"
+              class="primary mobile-only"
+              onClick={() => onRequestNew(folderId, currentFolderName)}
+            >
+              <Plus size={14} /> New
+            </button>
+            <button
+              type="button"
               onClick={() => void loadFolder(folderId, globalSearch, true)}
               disabled={loading}
             >
-              {loading ? 'Syncing...' : '↻ Sync'}
+              <RefreshCw size={14} /> {loading ? 'Syncing...' : 'Sync'}
             </button>
           </div>
         </div>
-
-        {/* Mobile inline search */}
-        <form
-          class="card row mobile-only"
-          onSubmit={(e) => {
-            e.preventDefault();
-          }}
-        >
-          <input
-            class="grow"
-            type="search"
-            placeholder="Search all Drive files..."
-            value={globalSearch}
-            onInput={(e) => onGlobalSearchChange((e.target as HTMLInputElement).value)}
-          />
-          <button
-            type="button"
-            class="primary"
-            onClick={() => setShowCreateBar((v) => !v)}
-          >
-            + New
-          </button>
-        </form>
-
-        {/* Create Drawer */}
-        {showCreateBar && !globalSearch && (
-          <form class="card row" onSubmit={handleCreate}>
-            <select
-              value={newKind}
-              onChange={(e) => setNewKind((e.target as HTMLSelectElement).value as CreatableKind)}
-              aria-label="New item type"
-            >
-              <option value="sheet">Google Sheet</option>
-              <option value="doc">Google Doc</option>
-              <option value="folder">Folder</option>
-            </select>
-            <input
-              class="grow"
-              type="text"
-              placeholder="Name in current folder..."
-              value={newName}
-              onInput={(e) => setNewName((e.target as HTMLInputElement).value)}
-            />
-            <button type="submit" class="primary" disabled={creating || !newName.trim()}>
-              {creating ? 'Creating...' : 'Create'}
-            </button>
-            <button type="button" onClick={() => setShowCreateBar(false)}>
-              Cancel
-            </button>
-          </form>
-        )}
 
         {/* Filter Pills */}
         <div class="row" style={{ gap: '6px' }}>
@@ -291,8 +214,9 @@ export function DriveView({
             [
               ['all', 'All Files'],
               ['workspace', 'Docs & Sheets'],
+              ['media', 'PDF & Images'],
               ['folders', 'Folders'],
-              ['other', 'Other Files'],
+              ['other', 'Other'],
             ] as const
           ).map(([mode, label]) => (
             <button
@@ -306,83 +230,26 @@ export function DriveView({
           ))}
         </div>
 
-        {/* Pinned / Quick Folders */}
+        {/* Quick Folders Row */}
         {!globalSearch && filterMode === 'all' && quickFolders.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--muted)' }}>
+            <div class="muted" style={{ fontWeight: 600 }}>
               Quick Folders
             </div>
             <div class="pinned-row">
               {quickFolders.map((folder) => (
                 <div
                   key={folder.id}
-                  class="pinned-card"
+                  class="pinned-card privacy-row"
                   onClick={() => openItem(folder)}
                 >
-                  <KindIcon kind="folder" />
-                  <span class="item-title" style={{ fontSize: '13px' }}>
+                  <KindIcon kind="folder" size={18} />
+                  <span class="item-title privacy-mask" style={{ fontSize: '13px' }}>
                     {folder.name}
                   </span>
                 </div>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* Text Preview Card */}
-        {previewItem && (
-          <div class="card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div class="row" style={{ justifyContent: 'space-between' }}>
-              <div>
-                <strong>{previewItem.name}</strong>
-                <div class="muted">
-                  {friendlyMime(previewItem)}
-                  {previewItem.sizeBytes ? ` · ${formatBytes(previewItem.sizeBytes)}` : ''}
-                </div>
-              </div>
-              <div class="row">
-                {previewItem.webViewLink && (
-                  <a href={previewItem.webViewLink} target="_blank" rel="noopener noreferrer">
-                    <button type="button" class="primary">
-                      Open in Drive ↗
-                    </button>
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewItem(null);
-                    setPreviewText(null);
-                  }}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-            {previewLoading && <div class="muted">Loading text preview...</div>}
-            {previewText !== null && (
-              <pre
-                style={{
-                  margin: 0,
-                  padding: '12px',
-                  background: 'var(--surface-2)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  overflowX: 'auto',
-                  maxHeight: '42dvh',
-                  fontSize: '12px',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                {previewText}
-              </pre>
-            )}
-            {!previewLoading && previewText === null && (
-              <div class="alert info">
-                Binary files are not auto-downloaded to save mobile data. Use “Open in Drive ↗” to
-                view or download.
-              </div>
-            )}
           </div>
         )}
 
@@ -395,7 +262,7 @@ export function DriveView({
             style={{
               background: 'var(--surface-2)',
               cursor: 'default',
-              fontSize: '12px',
+              fontSize: '11.5px',
               fontWeight: 600,
               color: 'var(--muted)',
               padding: '8px 14px',
@@ -403,9 +270,11 @@ export function DriveView({
           >
             <div class="grow">Name</div>
             <div class="file-meta-col">Type</div>
-            <div class="file-meta-col">Last Modified</div>
-            <div class="file-meta-col" style={{ width: '74px' }}>Size</div>
-            <div style={{ width: '132px', textAlign: 'right' }}>Actions</div>
+            <div class="file-meta-col">Modified</div>
+            <div class="file-meta-col" style={{ width: '74px' }}>
+              Size
+            </div>
+            <div style={{ width: '104px', textAlign: 'right' }}>Actions</div>
           </div>
 
           {loading && !data && <div class="file-row muted">Loading Drive items...</div>}
@@ -418,56 +287,56 @@ export function DriveView({
             return (
               <div
                 key={item.id}
-                class={`file-row${isSel ? ' selected' : ''}`}
+                class={`file-row privacy-row${isSel ? ' selected' : ''}`}
                 onClick={() => {
                   setSelected(item);
-                  if (item.kind === 'folder' || window.innerWidth < 1140) {
+                  if (item.kind === 'folder' || window.innerWidth < 1160) {
                     openItem(item);
                   }
                 }}
                 onDblClick={() => openItem(item)}
               >
-                <KindIcon kind={item.kind} mimeType={item.mimeType} />
+                <KindIcon kind={item.kind} mimeType={item.mimeType} name={item.name} size={18} />
                 <div class="grow" style={{ minWidth: 0 }}>
-                  <div class="item-title">{item.name}</div>
-                  <div class="muted" style={{ fontSize: '11px' }}>
+                  <div class="item-title privacy-mask">{item.name}</div>
+                  <div class="muted privacy-mask" style={{ fontSize: '11px' }}>
                     {friendlyMime(item)}
                     {item.sizeBytes ? ` · ${formatBytes(item.sizeBytes)}` : ''}
                   </div>
                 </div>
-                <div class="file-meta-col">{friendlyMime(item)}</div>
-                <div class="file-meta-col">{formatDate(item.modifiedTime)}</div>
-                <div class="file-meta-col" style={{ width: '74px' }}>
+                <div class="file-meta-col privacy-mask">{friendlyMime(item)}</div>
+                <div class="file-meta-col privacy-mask">{formatDate(item.modifiedTime)}</div>
+                <div class="file-meta-col privacy-mask" style={{ width: '74px' }}>
                   {item.sizeBytes ? formatBytes(item.sizeBytes) : '—'}
                 </div>
                 <div
                   class="row"
-                  style={{ gap: '4px', flexShrink: 0 }}
+                  style={{ gap: '4px', flexShrink: 0, width: '104px', justifyContent: 'flex-end' }}
                   onClick={(e) => e.stopPropagation()}
                 >
                   <button
                     type="button"
-                    style={{ padding: '4px 8px', minHeight: '30px', fontSize: '12px' }}
+                    class="icon-btn"
                     onClick={() => openItem(item)}
+                    title="Open"
                   >
-                    Open
+                    <ExternalLink size={13} />
                   </button>
                   <button
                     type="button"
-                    style={{ padding: '4px 8px', minHeight: '30px', fontSize: '12px' }}
+                    class="icon-btn"
                     onClick={() => void handleRename(item)}
                     title="Rename"
                   >
-                    Rename
+                    <Pencil size={13} />
                   </button>
                   <button
                     type="button"
-                    class="danger"
-                    style={{ padding: '4px 8px', minHeight: '30px', fontSize: '12px' }}
+                    class="icon-btn danger"
                     onClick={() => void handleTrash(item)}
                     title="Move to Trash"
                   >
-                    Trash
+                    <Trash2 size={13} />
                   </button>
                 </div>
               </div>
@@ -476,22 +345,46 @@ export function DriveView({
         </div>
       </div>
 
-      {/* Right Details Inspector (Desktop >= 1140px) */}
-      <aside class="inspector-pane" aria-label="File Details">
-        <div style={{ fontWeight: 700, fontSize: '14px', borderBottom: '1px solid var(--border)', paddingBottom: '10px' }}>
+      {/* Right Details Inspector */}
+      <aside class="inspector-pane privacy-surface" aria-label="File Details">
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: '13.5px',
+            borderBottom: '1px solid var(--border)',
+            paddingBottom: '10px',
+          }}
+        >
           Details
         </div>
 
         {!selected ? (
-          <div class="muted">Select a file or folder to inspect its metadata and quick actions.</div>
+          <div class="muted">Select a file or folder to inspect details and open it.</div>
         ) : (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', padding: '12px 8px', background: 'var(--surface-2)', borderRadius: '10px', border: '1px solid var(--border)', textAlign: 'center' }}>
-              <div style={{ transform: 'scale(1.6)', margin: '6px 0' }}>
-                <KindIcon kind={selected.kind} mimeType={selected.mimeType} />
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '14px 10px',
+                background: 'var(--surface-2)',
+                borderRadius: '10px',
+                border: '1px solid var(--border)',
+                textAlign: 'center',
+              }}
+            >
+              <KindIcon
+                kind={selected.kind}
+                mimeType={selected.mimeType}
+                name={selected.name}
+                size={34}
+              />
+              <div class="privacy-mask" style={{ fontWeight: 700, wordBreak: 'break-word' }}>
+                {selected.name}
               </div>
-              <div style={{ fontWeight: 700, wordBreak: 'break-word' }}>{selected.name}</div>
-              <div class="muted">Modified {formatDate(selected.modifiedTime)}</div>
+              <div class="muted privacy-mask">Modified {formatDate(selected.modifiedTime)}</div>
               <div class="row" style={{ justifyContent: 'center', gap: '4px' }}>
                 <span class="badge blue">{friendlyMime(selected)}</span>
                 {(selected.kind === 'doc' || selected.kind === 'sheet') && (
@@ -503,15 +396,17 @@ export function DriveView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
               <div class="row" style={{ justifyContent: 'space-between' }}>
                 <span class="muted">Type</span>
-                <strong>{friendlyMime(selected)}</strong>
+                <strong class="privacy-mask">{friendlyMime(selected)}</strong>
               </div>
               <div class="row" style={{ justifyContent: 'space-between' }}>
                 <span class="muted">Size</span>
-                <strong>{selected.sizeBytes ? formatBytes(selected.sizeBytes) : 'Workspace File'}</strong>
+                <strong class="privacy-mask">
+                  {selected.sizeBytes ? formatBytes(selected.sizeBytes) : 'Workspace File'}
+                </strong>
               </div>
               <div class="row" style={{ justifyContent: 'space-between' }}>
                 <span class="muted">Modified</span>
-                <strong>{formatDate(selected.modifiedTime)}</strong>
+                <strong class="privacy-mask">{formatDate(selected.modifiedTime)}</strong>
               </div>
             </div>
 
@@ -526,9 +421,9 @@ export function DriveView({
                   ? 'Open Folder'
                   : selected.kind === 'doc' || selected.kind === 'sheet'
                     ? 'Open & Edit'
-                    : isLikelyTextFile(selected)
-                      ? 'Preview Text'
-                      : 'View File Info'}
+                    : isMediaOrText(selected)
+                      ? 'Open Viewer'
+                      : 'Open in Google Drive ↗'}
               </button>
               {selected.webViewLink && (
                 <a href={selected.webViewLink} target="_blank" rel="noopener noreferrer">
