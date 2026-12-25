@@ -1,5 +1,10 @@
 # LiteHub — Ultra-Low-Data Google Workspace + YouTube PWA
 
+![Preact](https://img.shields.io/badge/-Preact-673AB8?style=flat-square&logo=preact&logoColor=white)
+![Vite](https://img.shields.io/badge/-Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
+![PWA](https://img.shields.io/badge/-PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
+![Vercel](https://img.shields.io/badge/-Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+
 A single mobile-first web platform deployed on **Vercel** for managing **Google Drive** (folders, Docs, Sheets), reading **Google Docs**, editing **Google Sheets**, and browsing/reading transcripts/watching **YouTube** while minimizing mobile data usage.
 
 ## Features
