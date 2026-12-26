@@ -3,14 +3,41 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   buildDocBatchRequests,
   buildSpanStyleRequest,
-  getRawDocTabContent,
   mapGoogleDocToCompact,
   markdownToBlocks,
   type RawGoogleDoc,
+  type RawStructuralElement,
 } from '../../shared/docsMapper.js';
 import type { DocBlock, DocSpan } from '../../shared/types.js';
 import { requireGoogleAuth } from '../_lib/googleAuth.js';
 import { getQueryParam, readJsonBody, sendError, sendJson } from '../_lib/http.js';
+
+interface RawDocTabLike {
+  tabProperties?: { tabId?: string | null } | null;
+  documentTab?: {
+    body?: { content?: RawStructuralElement[] | null } | null;
+  } | null;
+  childTabs?: RawDocTabLike[] | null;
+}
+
+function pickTabContent(doc: RawGoogleDoc, tabId?: string): RawStructuralElement[] {
+  const tabs = (doc as RawGoogleDoc & { tabs?: RawDocTabLike[] | null }).tabs;
+  if (tabs?.length) {
+    const flat: RawDocTabLike[] = [];
+    const walk = (list?: RawDocTabLike[] | null) => {
+      for (const tab of list ?? []) {
+        flat.push(tab);
+        if (tab.childTabs?.length) walk(tab.childTabs);
+      }
+    };
+    walk(tabs);
+    const tab = tabId
+      ? flat.find((t) => t.tabProperties?.tabId === tabId)
+      : flat[0];
+    if (tab) return tab.documentTab?.body?.content ?? [];
+  }
+  return doc.body?.content ?? [];
+}
 
 const ALIGN_TO_DOCS: Record<string, string> = {
   left: 'START',
@@ -79,7 +106,7 @@ async function writeBlocksWithTables(
   const midDoc = (
     await docs.documents.get({ documentId, includeTabsContent: true })
   ).data as RawGoogleDoc;
-  const content = getRawDocTabContent(midDoc, tabId).content;
+  const content = pickTabContent(midDoc, tabId);
   const step2: Array<Record<string, unknown>> = [];
 
   const nonTableBlocks = blocks.filter((b) => b.type !== 'table');
