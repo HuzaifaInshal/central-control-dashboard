@@ -34,7 +34,6 @@ import {
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CompactDoc } from '../../shared/types.js';
 import { api } from '../lib/api.js';
-import { readCache, writeCache } from '../lib/cache.js';
 import { compactBlocksToTiptap, tiptapToCompactBlocks } from '../lib/tiptapDocs.js';
 
 interface Props {
@@ -63,7 +62,6 @@ const HIGHLIGHT_COLORS = [
 
 export function DocView({ docId, initialName, onBack }: Props) {
   const [doc, setDoc] = useState<CompactDoc | null>(null);
-  const [fromCache, setFromCache] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -83,25 +81,14 @@ export function DocView({ docId, initialName, onBack }: Props) {
     setWordCount(text ? text.split(/\s+/).length : 0);
   }
 
-  async function load(force = false) {
+  async function load() {
     setError('');
     setNotice('');
-    const key = `doc:${docId}`;
-    if (!force) {
-      const cached = await readCache<CompactDoc>(key);
-      if (cached) {
-        setDoc(cached.data);
-        setFromCache(true);
-        return;
-      }
-    }
     setLoading(true);
     try {
       const fresh = await api.readDoc(docId);
       setDoc(fresh);
-      setFromCache(false);
       setDirty(false);
-      await writeCache(key, fresh);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load document');
     } finally {
@@ -110,7 +97,8 @@ export function DocView({ docId, initialName, onBack }: Props) {
   }
 
   useEffect(() => {
-    void load(false);
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docId]);
 
   // Mount TipTap editor once host is available
@@ -179,9 +167,7 @@ export function DocView({ docId, initialName, onBack }: Props) {
       const mode = doc.canEditFull ? 'replace' : 'append';
       const updated = await api.saveDoc(docId, mode, blocks, doc.revisionId);
       setDoc(updated);
-      setFromCache(false);
       setDirty(false);
-      await writeCache(`doc:${docId}`, updated);
       setNotice('Saved to Google Docs');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save Google Doc');
@@ -235,7 +221,7 @@ export function DocView({ docId, initialName, onBack }: Props) {
   }
 
   return (
-    <div class="editor-shell privacy-surface">
+    <div class="editor-shell">
       {/* Document Title & Save Bar */}
       <div
         class="og-toolbar"
@@ -249,14 +235,11 @@ export function DocView({ docId, initialName, onBack }: Props) {
           <button type="button" class="tb-btn" onClick={onBack}>
             ← Drive
           </button>
-          <strong class="privacy-mask" style={{ fontSize: '14.5px' }}>
-            {doc?.title ?? initialName ?? 'Google Doc'}
-          </strong>
-          {fromCache && <span class="badge blue">Cached</span>}
+          <strong class="editor-title">{doc?.title ?? initialName ?? 'Google Doc'}</strong>
           {dirty ? (
             <span class="badge dirty">Unsaved edits</span>
           ) : (
-            <span class="badge green">Synced</span>
+            <span class="badge green">Saved</span>
           )}
         </div>
         <div class="row">
@@ -272,9 +255,9 @@ export function DocView({ docId, initialName, onBack }: Props) {
           <button
             type="button"
             class="tb-btn"
-            onClick={() => void load(true)}
+            onClick={() => void load()}
             disabled={loading || saving}
-            title="Sync from Google Docs"
+            title="Reload from Google Docs"
           >
             <RefreshCw size={14} />
           </button>
@@ -550,15 +533,11 @@ export function DocView({ docId, initialName, onBack }: Props) {
         </div>
       )}
 
-      {/* Paper Page WYSIWYG Canvas */}
+      {/* Editor Canvas */}
       <div class="doc-canvas">
-        {loading && !doc && (
-          <div class="card muted" style={{ maxWidth: '400px', margin: '24px auto', textAlign: 'center' }}>
-            Loading Google Doc...
-          </div>
-        )}
+        {loading && !doc && <div class="loading-note">Loading Google Doc...</div>}
         <div class="doc-page">
-          <div ref={editorHostRef} class="privacy-mask" />
+          <div ref={editorHostRef} />
         </div>
       </div>
 
@@ -566,7 +545,7 @@ export function DocView({ docId, initialName, onBack }: Props) {
         <span>
           {wordCount} words · {charCount} characters
         </span>
-        <span>Tip: Press ⌘S / Ctrl+S to sync to Google Docs</span>
+        <span>⌘S / Ctrl+S to save</span>
       </div>
     </div>
   );

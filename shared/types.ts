@@ -118,39 +118,3 @@ export interface SheetStyleEdit {
   col: number;
   style: SheetCellStyle;
 }
-
-export interface YouTubeVideoSummary {
-  id: string;
-  title: string;
-  channelTitle: string;
-  publishedAt?: string;
-  duration?: string;
-  viewCount?: string;
-}
-
-export interface YouTubePlaylistSummary {
-  id: string;
-  title: string;
-  itemCount: number;
-}
-
-export interface TranscriptSegment {
-  startSec: number;
-  durationSec: number;
-  text: string;
-}
-
-export interface YouTubeTranscriptResponse {
-  videoId: string;
-  language: string;
-  segments: TranscriptSegment[];
-}
-
-export interface YouTubeQueueItem {
-  id: string;
-  title: string;
-  channelTitle: string;
-  duration?: string;
-  addedAt: string;
-  notes?: string;
-}

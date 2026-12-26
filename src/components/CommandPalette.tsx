@@ -1,9 +1,9 @@
-import { EyeOff, Moon, PlaySquare, Plus, Search, Sun } from 'lucide-preact';
+import { Moon, Plus, Search, Sun } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DriveItem } from '../../shared/types.js';
 import { KindIcon } from './Icons.js';
 
-export type UiTheme = 'light' | 'dark' | 'stealth';
+export type UiTheme = 'dark' | 'light';
 
 interface Props {
   open: boolean;
@@ -13,7 +13,6 @@ interface Props {
   onSearchDrive: (q: string) => void;
   onNewFile: () => void;
   onSetTheme: (theme: UiTheme) => void;
-  onToggleResearch: () => void;
 }
 
 export function CommandPalette({
@@ -24,7 +23,6 @@ export function CommandPalette({
   onSearchDrive,
   onNewFile,
   onSetTheme,
-  onToggleResearch,
 }: Props) {
   const [q, setQ] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,6 +32,15 @@ export function CommandPalette({
     setQ('');
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -46,19 +53,10 @@ export function CommandPalette({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
     >
-      <div class="modal-card" style={{ maxWidth: '560px' }} role="dialog" aria-modal="true">
+      <div class="modal-card command-palette" role="dialog" aria-modal="true">
         <form
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 14px',
-            borderBottom: '1px solid var(--border)',
-          }}
+          class="command-input-row"
           onSubmit={(e) => {
             e.preventDefault();
             if (q.trim()) {
@@ -67,113 +65,79 @@ export function CommandPalette({
             }
           }}
         >
-          <Search size={16} />
+          <Search size={15} />
           <input
             ref={inputRef}
             class="grow"
-            style={{ border: 'none', outline: 'none', background: 'transparent' }}
             type="text"
-            placeholder="Search Google Drive, jump to open tab, or run action..."
+            placeholder="Search Google Drive, jump to a tab, or run a command..."
             value={q}
             onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           />
           <span class="kbd">ESC</span>
         </form>
 
-        <div class="modal-body" style={{ padding: '10px', gap: '4px', maxHeight: '60dvh', overflowY: 'auto' }}>
+        <div class="modal-body command-list">
           {q.trim() && (
             <button
               type="button"
-              class="ghost"
-              style={{ justifyContent: 'flex-start', width: '100%' }}
+              class="command-item"
               onClick={() => {
                 onSearchDrive(q.trim());
                 onClose();
               }}
             >
-              <Search size={15} />
+              <Search size={14} />
               <span>Search Google Drive for “{q.trim()}”</span>
             </button>
           )}
 
-          {matchedTabs.length > 0 && (
-            <div class="muted" style={{ padding: '4px 8px', fontWeight: 600 }}>
-              Open Tabs
-            </div>
-          )}
+          {matchedTabs.length > 0 && <div class="command-section-label">Open tabs</div>}
           {matchedTabs.map((item) => (
             <button
               key={item.id}
               type="button"
-              class="ghost privacy-row"
-              style={{ justifyContent: 'flex-start', width: '100%' }}
+              class="command-item"
               onClick={() => {
                 onSelectTab(item);
                 onClose();
               }}
             >
-              <KindIcon kind={item.kind} mimeType={item.mimeType} name={item.name} size={16} />
-              <span class="privacy-mask">{item.name}</span>
+              <KindIcon kind={item.kind} mimeType={item.mimeType} name={item.name} size={15} />
+              <span>{item.name}</span>
             </button>
           ))}
 
-          <div class="muted" style={{ padding: '6px 8px 2px', fontWeight: 600 }}>
-            Quick Actions
-          </div>
+          <div class="command-section-label">Commands</div>
           <button
             type="button"
-            class="ghost"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
+            class="command-item"
             onClick={() => {
               onClose();
               onNewFile();
             }}
           >
-            <Plus size={15} /> Create New Doc / Sheet / Folder
+            <Plus size={15} /> Create new Doc / Sheet / Folder
           </button>
           <button
             type="button"
-            class="ghost"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
-            onClick={() => {
-              onToggleResearch();
-              onClose();
-            }}
-          >
-            <PlaySquare size={15} /> Toggle Research / Media Side Drawer
-          </button>
-          <button
-            type="button"
-            class="ghost"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
-            onClick={() => {
-              onSetTheme('light');
-              onClose();
-            }}
-          >
-            <Sun size={15} /> Switch to Light Mode
-          </button>
-          <button
-            type="button"
-            class="ghost"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
+            class="command-item"
             onClick={() => {
               onSetTheme('dark');
               onClose();
             }}
           >
-            <Moon size={15} /> Switch to Dark Mode
+            <Moon size={15} /> Use dark theme
           </button>
           <button
             type="button"
-            class="ghost"
-            style={{ justifyContent: 'flex-start', width: '100%' }}
+            class="command-item"
             onClick={() => {
-              onSetTheme('stealth');
+              onSetTheme('light');
               onClose();
             }}
           >
-            <EyeOff size={15} /> Switch to Ultra Non-Visible Stealth Mode
+            <Sun size={15} /> Use light theme
           </button>
         </div>
       </div>

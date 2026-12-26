@@ -32,7 +32,6 @@ import type {
   SheetStyleEdit,
 } from '../../shared/types.js';
 import { api } from '../lib/api.js';
-import { readCache, writeCache } from '../lib/cache.js';
 
 interface Props {
   sheetId: string;
@@ -77,7 +76,6 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
   const [sheet, setSheet] = useState<CompactSheet | null>(null);
   const [activeTab, setActiveTab] = useState<string | undefined>(undefined);
   const [startRow, setStartRow] = useState(1);
-  const [fromCache, setFromCache] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -94,27 +92,14 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
   const localStylesRef = useRef<Record<string, SheetCellStyle>>({});
   sheetRef.current = sheet;
 
-  async function load(tab?: string, rowStart = 1, force = false) {
+  async function load(tab?: string, rowStart = 1) {
     setError('');
     setNotice('');
-    const cacheKey = `sheet:${sheetId}:${tab ?? 'default'}:${rowStart}`;
-    if (!force) {
-      const cached = await readCache<CompactSheet>(cacheKey);
-      if (cached) {
-        setSheet(cached.data);
-        setActiveTab(cached.data.activeTab);
-        setFromCache(true);
-        return;
-      }
-    }
-
     setLoading(true);
     try {
       const fresh = await api.readSheet(sheetId, tab, rowStart, PAGE_SIZE);
       setSheet(fresh);
       setActiveTab(fresh.activeTab);
-      setFromCache(false);
-      await writeCache(cacheKey, fresh);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load sheet');
     } finally {
@@ -126,7 +111,8 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
     setDirtyValues({});
     setDirtyStyles({});
     setStartRow(1);
-    void load(undefined, 1, false);
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetId]);
 
   // Mount / remount Jspreadsheet CE worksheet whenever `sheet` updates
@@ -291,7 +277,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
       );
       setDirtyValues({});
       setDirtyStyles({});
-      await load(sheet.activeTab, startRow, true);
+      await load(sheet.activeTab, startRow);
       setNotice('Saved to Google Sheets');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
@@ -324,7 +310,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
       setDirtyValues({});
       setDirtyStyles({});
       setStartRow(1);
-      await load(title.trim(), 1, true);
+      await load(title.trim(), 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create tab');
       setLoading(false);
@@ -337,7 +323,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
     localStylesRef.current[`${(sheet?.startRow ?? 1) + selRange.y1}:${selRange.x1 + 1}`] ?? {};
 
   return (
-    <div class="editor-shell privacy-surface">
+    <div class="editor-shell">
       {/* Header & Save Bar */}
       <div
         class="og-toolbar"
@@ -351,14 +337,13 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
           <button type="button" class="tb-btn" onClick={onBack}>
             ← Drive
           </button>
-          <strong class="privacy-mask" style={{ fontSize: '14.5px' }}>
+          <strong class="editor-title">
             {sheet?.title ?? initialName ?? 'Google Sheet'}
           </strong>
-          {fromCache && <span class="badge blue">Cached</span>}
           {dirtyCount > 0 ? (
             <span class="badge dirty">{dirtyCount} unsaved</span>
           ) : (
-            <span class="badge green">Synced</span>
+            <span class="badge green">Saved</span>
           )}
         </div>
         <div class="row">
@@ -374,9 +359,9 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
           <button
             type="button"
             class="tb-btn"
-            onClick={() => void load(activeTab, startRow, true)}
+            onClick={() => void load(activeTab, startRow)}
             disabled={loading}
-            title="Sync from Google Sheets"
+            title="Reload from Google Sheets"
           >
             <RefreshCw size={14} />
           </button>
@@ -582,7 +567,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
           fx
         </span>
         <input
-          class="grow privacy-mask"
+          class="grow"
           type="text"
           style={{ fontFamily: 'ui-monospace, monospace', minHeight: '30px', height: '30px' }}
           placeholder="Enter value or =SUM(A1:A5) and press Enter..."
@@ -609,7 +594,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
       )}
 
       {/* Jspreadsheet CE Interactive Grid */}
-      <div class="jss-container privacy-mask">
+      <div class="jss-container">
         {loading && !sheet && (
           <div class="card muted" style={{ maxWidth: '380px', margin: '24px auto', textAlign: 'center' }}>
             Loading Google Sheet...
@@ -633,7 +618,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
                   setDirtyValues({});
                   setDirtyStyles({});
                   setStartRow(1);
-                  void load(tab.title, 1, false);
+                  void load(tab.title, 1);
                 }}
               >
                 {tab.title}
@@ -660,7 +645,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
               onClick={() => {
                 const prev = Math.max(1, startRow - PAGE_SIZE);
                 setStartRow(prev);
-                void load(activeTab, prev, false);
+                void load(activeTab, prev);
               }}
             >
               ← Prev
@@ -672,7 +657,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
               onClick={() => {
                 const next = startRow + PAGE_SIZE;
                 setStartRow(next);
-                void load(activeTab, next, false);
+                void load(activeTab, next);
               }}
             >
               Next →

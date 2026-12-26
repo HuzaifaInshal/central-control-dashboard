@@ -74,9 +74,6 @@ const server = createServer(async (req, res) => {
   } else if (pathname.startsWith('/api/sheets/')) {
     query.id = decodeURIComponent(pathname.slice('/api/sheets/'.length));
     handlerPath = 'api/sheets/[id].ts';
-  } else if (pathname.startsWith('/api/youtube/')) {
-    query.action = pathname.slice('/api/youtube/'.length);
-    handlerPath = 'api/youtube/[action].ts';
   }
 
   if (!handlerPath) {
@@ -101,7 +98,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(3001, '127.0.0.1', () => {
-  console.log('[litehub] Local API adapter listening on http://127.0.0.1:3001');
+  console.log('[GDriveApp] Local API adapter listening on http://127.0.0.1:3001');
   const viteBin = path.join(root, 'node_modules', '.bin', 'vite');
   const vite = spawn(viteBin, [], { cwd: root, stdio: 'inherit' });
   vite.on('exit', (code) => {

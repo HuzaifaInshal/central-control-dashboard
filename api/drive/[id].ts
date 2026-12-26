@@ -3,7 +3,6 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireGoogleAuth } from '../_lib/googleAuth.js';
 import { getQueryParam, readJsonBody, sendError, sendJson } from '../_lib/http.js';
 
-const MAX_TEXT_PREVIEW_BYTES = 256 * 1024;
 const MAX_RAW_MEDIA_BYTES = 4.2 * 1024 * 1024;
 
 function isTextPreviewable(mimeType: string, name: string): boolean {
@@ -71,21 +70,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         res.status(200);
         res.setHeader('Content-Type', mimeType);
         res.setHeader('Content-Disposition', `inline; filename="${name.replace(/"/g, '')}"`);
-        res.setHeader('Cache-Control', 'private, max-age=300');
         res.send(buf);
         return;
       }
 
       if (!isTextPreviewable(mimeType, name)) {
-        sendError(res, 415, 'Preview is only supported for plain-text files to save mobile data.');
-        return;
-      }
-      if (sizeBytes > MAX_TEXT_PREVIEW_BYTES) {
-        sendError(
-          res,
-          413,
-          `File is ${Math.round(sizeBytes / 1024)} KB (preview limit is 256 KB to protect mobile data).`,
-        );
+        sendError(res, 415, 'Preview is only supported for plain-text files.');
         return;
       }
 

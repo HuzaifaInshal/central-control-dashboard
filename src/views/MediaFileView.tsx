@@ -8,8 +8,6 @@ interface Props {
   onBack: () => void;
 }
 
-const AUTO_LOAD_LIMIT_BYTES = 250 * 1024;
-
 function isPdfItem(item: DriveItem): boolean {
   return item.mimeType === 'application/pdf' || /\.pdf$/i.test(item.name);
 }
@@ -80,9 +78,7 @@ export function MediaFileView({ item, onBack }: Props) {
     setRotation(0);
     pdfDocRef.current = null;
 
-    if (!item.sizeBytes || item.sizeBytes <= AUTO_LOAD_LIMIT_BYTES) {
-      void loadContent();
-    }
+    void loadContent();
     return () => {
       setBlobUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
@@ -125,18 +121,14 @@ export function MediaFileView({ item, onBack }: Props) {
     };
   }, [isPdf, pageCount, pageNum, zoom, rotation]);
 
-  const needsManualConfirm = Boolean(
-    item.sizeBytes && item.sizeBytes > AUTO_LOAD_LIMIT_BYTES && !blobUrl && textContent === null && !loading,
-  );
-
   return (
-    <div class="editor-shell privacy-surface">
+    <div class="editor-shell">
       <div class="og-toolbar" style={{ justifyContent: 'space-between' }}>
         <div class="row">
           <button type="button" class="tb-btn" onClick={onBack}>
             ← Drive
           </button>
-          <strong class="privacy-mask">{item.name}</strong>
+          <strong class="editor-title">{item.name}</strong>
           {item.sizeBytes && <span class="badge">{formatBytes(item.sizeBytes)}</span>}
         </div>
 
@@ -180,7 +172,7 @@ export function MediaFileView({ item, onBack }: Props) {
               </button>
               <a href={blobUrl} download={item.name}>
                 <button type="button" class="tb-btn">
-                  <Download size={14} /> Save
+                  <Download size={14} /> Download
                 </button>
               </a>
             </>
@@ -198,25 +190,12 @@ export function MediaFileView({ item, onBack }: Props) {
 
       <div class="media-stage">
         {error && <div class="alert error">{error}</div>}
-        {loading && <div class="card muted">Loading {item.name}...</div>}
-
-        {needsManualConfirm && (
-          <div class="card" style={{ maxWidth: '420px', textAlign: 'center', marginTop: '32px' }}>
-            <strong style={{ display: 'block', marginBottom: '6px' }}>{item.name}</strong>
-            <p class="muted">
-              This file is {formatBytes(item.sizeBytes!)}. Data-Saver paused auto-download.
-            </p>
-            <button type="button" class="primary" onClick={() => void loadContent()}>
-              Load File ({formatBytes(item.sizeBytes!)})
-            </button>
-          </div>
-        )}
+        {loading && <div class="loading-note">Loading {item.name}...</div>}
 
         {isImage && blobUrl && (
           <img
             src={blobUrl}
             alt={item.name}
-            class="privacy-mask"
             style={{
               maxWidth: '100%',
               transform: `scale(${zoom}) rotate(${rotation}deg)`,
@@ -229,13 +208,12 @@ export function MediaFileView({ item, onBack }: Props) {
         )}
 
         {isPdf && pageCount > 0 && (
-          <canvas ref={canvasRef} class="pdf-page-canvas privacy-mask" />
+          <canvas ref={canvasRef} class="pdf-page-canvas" />
         )}
 
         {textContent !== null && (
           <div class="doc-page" style={{ width: '100%' }}>
             <pre
-              class="privacy-mask"
               style={{
                 margin: 0,
                 fontFamily: 'ui-monospace, monospace',

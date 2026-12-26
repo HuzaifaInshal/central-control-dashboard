@@ -1,33 +1,28 @@
-# LiteHub — Ultra-Low-Data Google Workspace + YouTube PWA
+# GDriveApp
 
-![Preact](https://img.shields.io/badge/-Preact-673AB8?style=flat-square&logo=preact&logoColor=white)
-![Vite](https://img.shields.io/badge/-Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
-![PWA](https://img.shields.io/badge/-PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Vercel](https://img.shields.io/badge/-Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
+A Google Drive client with an Obsidian-style desktop interface, built with Preact, Vite, and Vercel Functions.
 
-A single mobile-first web platform deployed on **Vercel** for managing **Google Drive** (folders, Docs, Sheets), reading **Google Docs**, editing **Google Sheets**, and browsing/reading transcripts/watching **YouTube** while minimizing mobile data usage.
+GDriveApp lets you browse **Google Drive** folders, create and edit **Google Docs** and **Google Sheets**, rename and trash items, and view PDFs, images, and plain-text files in a dark or light Obsidian-inspired workspace.
 
 ## Features
-- **Zero-byte repeat UI loads:** Vite + Preact PWA (~35–50 KB gzipped) cached offline via Service Worker.
-- **Google Drive Explorer:** Browse folders, search, create folders/Docs/Sheets, rename, and trash—filtering out unrelated heavy file types.
-- **Google Docs Reader:** Ultra-compact JSON payload stripping; renders headings, lists, links, tables, and formatting without downloading the heavy Docs editor.
-- **Google Sheets Editor:** Paginated rows (100 rows/page), multi-tab switcher, formula bar (`USER_ENTERED`), `+ Row` append, `+ Tab`, and batched cell-diff saves.
-- **Data-Saver YouTube Hub:** Zero-thumbnail text UI, saved watch queue stored in Google Drive `appDataFolder`, low-data **Transcript Reader** (~5–20 KB), and click-to-load `youtube-nocookie.com` player.
-- **Live Bandwidth Meter:** Real-time session `↓ KB / ↑ KB` counter in the top bar.
+- **Obsidian-style desktop UI:** title bar, icon ribbon, collapsible file explorer sidebar, tabbed workspace, right details sidebar, and status bar in Obsidian's dark/light color schemes.
+- **Google Drive Explorer:** Browse folders with a lazy-loading file tree, search, create folders/Docs/Sheets, rename, and trash.
+- **Google Docs Editor:** Rich WYSIWYG editor (headings, lists, links, tables, colors, alignment) with save/reload.
+- **Google Sheets Editor:** Paginated rows, multi-tab switching, formula bar, styling, sorting, and tab creation.
+- **File Viewer:** PDF viewer with page/zoom/rotate controls, image viewer, and plain-text preview.
 
 ---
 
 ## 1. Google Cloud Setup
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create a free project (e.g., `LiteHub`).
-2. Enable these **4 APIs** under **APIs & Services → Library**:
+1. Go to [Google Cloud Console](https://console.cloud.google.com/) and create a project.
+2. Enable these **3 APIs** under **APIs & Services → Library**:
    - **Google Drive API**
    - **Google Docs API**
    - **Google Sheets API**
-   - **YouTube Data API v3**
 3. Configure **OAuth consent screen**:
    - Choose **External** (for personal Gmail).
-   - Keep it in **Testing** mode and add your Gmail address under **Test users** (free, no Google verification audit needed; note: in Testing mode, refresh tokens expire every 7 days so you'll tap Sign In once a week).
+   - Keep it in **Testing** mode and add your Gmail address under **Test users**.
 4. Create **Credentials → OAuth client ID → Web application**:
    - Authorized JavaScript origins:
      - `http://localhost:5173`
@@ -62,7 +57,7 @@ Open `http://localhost:5173`.
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_REDIRECT_URI` = `https://your-vercel-app.vercel.app/api/auth/callback`
    - `SESSION_SECRET` = your 64-character hex secret
-3. Deploy!
+3. Deploy.
 
 ---
 
@@ -70,4 +65,4 @@ Open `http://localhost:5173`.
 - `npm run dev` — Local API adapter + Vite dev server
 - `npm run typecheck` — Strict TypeScript check (`src`, `api`, `shared`, `tests`)
 - `npm test` — Unit tests (`node --test`)
-- `npm run build` — Production Vite + PWA bundle
+- `npm run build` — Production Vite bundle

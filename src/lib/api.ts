@@ -8,26 +8,7 @@ import type {
   SheetCellEdit,
   SheetStyleEdit,
   SheetTabInfo,
-  YouTubePlaylistSummary,
-  YouTubeQueueItem,
-  YouTubeTranscriptResponse,
-  YouTubeVideoSummary,
 } from '../../shared/types.js';
-
-export interface BandwidthStats {
-  downBytes: number;
-  upBytes: number;
-  requests: number;
-}
-
-const stats: BandwidthStats = { downBytes: 0, upBytes: 0, requests: 0 };
-const listeners = new Set<(s: BandwidthStats) => void>();
-
-export function subscribeBandwidth(fn: (s: BandwidthStats) => void): () => void {
-  listeners.add(fn);
-  fn({ ...stats });
-  return () => listeners.delete(fn);
-}
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -36,19 +17,8 @@ export function formatBytes(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
-function recordTransfer(upBytes: number, downBytes: number): void {
-  stats.upBytes += upBytes;
-  stats.downBytes += downBytes;
-  stats.requests += 1;
-  const snapshot = { ...stats };
-  for (const fn of listeners) fn(snapshot);
-}
-
-const encoder = new TextEncoder();
-
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const bodyStr = typeof init?.body === 'string' ? init.body : '';
-  const upBytes = bodyStr ? encoder.encode(bodyStr).length : 0;
 
   const res = await fetch(url, {
     ...init,
@@ -60,8 +30,6 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   });
 
   const text = await res.text();
-  const downBytes = encoder.encode(text).length;
-  recordTransfer(upBytes, downBytes);
 
   let parsed: unknown = null;
   try {
@@ -127,7 +95,6 @@ export const api = {
       throw new Error(msg);
     }
     const blob = await res.blob();
-    recordTransfer(0, blob.size);
     return {
       blob,
       contentType: res.headers.get('content-type') || blob.type || 'application/octet-stream',
@@ -181,31 +148,5 @@ export const api = {
     apiFetch<{ ok: boolean; tab: SheetTabInfo }>(`/api/sheets/${encodeURIComponent(id)}`, {
       method: 'POST',
       body: JSON.stringify({ action: 'addTab', title }),
-    }),
-
-  searchYouTube: (q: string) =>
-    apiFetch<{ items: YouTubeVideoSummary[] }>(
-      `/api/youtube/search?q=${encodeURIComponent(q)}`,
-    ),
-
-  listPlaylists: () =>
-    apiFetch<{ items: YouTubePlaylistSummary[] }>('/api/youtube/playlists'),
-
-  listPlaylistItems: (playlistId: string) =>
-    apiFetch<{ items: YouTubeVideoSummary[] }>(
-      `/api/youtube/playlist-items?playlistId=${encodeURIComponent(playlistId)}`,
-    ),
-
-  getTranscript: (videoId: string) =>
-    apiFetch<YouTubeTranscriptResponse & { unavailableReason?: string }>(
-      `/api/youtube/transcript?videoId=${encodeURIComponent(videoId)}`,
-    ),
-
-  getQueue: () => apiFetch<{ items: YouTubeQueueItem[] }>('/api/youtube/queue'),
-
-  saveQueue: (items: YouTubeQueueItem[]) =>
-    apiFetch<{ ok: boolean; count: number }>('/api/youtube/queue', {
-      method: 'POST',
-      body: JSON.stringify({ items }),
     }),
 };

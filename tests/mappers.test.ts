@@ -16,12 +16,6 @@ import {
   quoteSheetTitle,
 } from '../shared/sheetsMapper.js';
 import { compactBlocksToTiptap, tiptapToCompactBlocks } from '../src/lib/tiptapDocs.js';
-import {
-  extractCaptionTracksFromHtml,
-  formatIsoDuration,
-  parseJson3Transcript,
-  pickPreferredCaptionTrack,
-} from '../shared/youtubeTranscript.js';
 
 test('docsMapper maps headings, lists, formatting, tables, and complex flags', () => {
   const compact = mapGoogleDocToCompact({
@@ -197,26 +191,6 @@ test('sheetsMapper converts columns, omits empty formula matrix, and deduplicate
   ]);
 });
 
-test('youtubeTranscript parses caption tracks, json3, and ISO durations', () => {
-  const html = `
-    <script>var ytInitialPlayerResponse = {"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"https://yt.test/cap?v=1","languageCode":"es"},{"baseUrl":"https://yt.test/cap?v=2","languageCode":"en","kind":"asr"},{"baseUrl":"https://yt.test/cap?v=3","languageCode":"en"}]}}};</script>
-  `;
-  const tracks = extractCaptionTracksFromHtml(html);
-  assert.equal(tracks.length, 3);
-  const picked = pickPreferredCaptionTrack(tracks);
-  assert.equal(picked?.baseUrl, 'https://yt.test/cap?v=3');
-
-  const segs = parseJson3Transcript({
-    events: [
-      { tStartMs: 15400, dDurationMs: 3200, segs: [{ utf8: 'Hello ' }, { utf8: 'world\n' }] },
-      { tStartMs: 20000, segs: [{ utf8: '   ' }] },
-    ],
-  });
-  assert.deepEqual(segs, [{ startSec: 15, durationSec: 3, text: 'Hello world' }]);
-  assert.equal(formatIsoDuration('PT1H05M09S'), '1:05:09');
-  assert.equal(formatIsoDuration('PT4M7S'), '4:07');
-});
-
 test('cryptoCookie encrypts, decrypts, and rejects tampering', () => {
   process.env.SESSION_SECRET = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
   const payload = { access_token: 'abc', refresh_token: 'def', email: 'me@example.com' };
@@ -227,9 +201,9 @@ test('cryptoCookie encrypts, decrypts, and rejects tampering', () => {
   assert.equal(decryptPayload(tampered), null);
 
   const parsed = parseCookies({
-    headers: { cookie: `litehub_session=${encodeURIComponent(token)}; foo=bar` },
+    headers: { cookie: `gdriveapp_session=${encodeURIComponent(token)}; foo=bar` },
   } as never);
-  assert.equal(parsed.litehub_session, token);
+  assert.equal(parsed.gdriveapp_session, token);
   assert.equal(parsed.foo, 'bar');
 });
 
