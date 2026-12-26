@@ -613,6 +613,18 @@ textarea::placeholder {
   color: var(--faint);
 }
 
+.tree-loading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tree-loading-icon {
+  margin-left: auto;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
 .tree-error {
   color: var(--red);
 }
@@ -971,12 +983,54 @@ textarea::placeholder {
    ========================================================================== */
 
 .drive-view {
+  position: relative;
   padding: 18px 24px 32px;
   max-width: 1160px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.nav-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.nav-progress.active {
+  opacity: 1;
+}
+
+.nav-progress span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent-solid), var(--accent));
+  border-radius: 2px;
+  animation: nav-progress-slide 1.05s ease-in-out infinite;
+}
+
+@keyframes nav-progress-slide {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+.breadcrumbs .crumb-loading {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  color: var(--accent);
 }
 
 .view-header {
@@ -1064,6 +1118,12 @@ textarea::placeholder {
   border-radius: 8px;
   overflow: hidden;
   background: var(--bg-alt);
+  transition: opacity 0.15s ease;
+}
+
+.file-table-wrap.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .file-row {
@@ -1369,6 +1429,84 @@ textarea::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Document & spreadsheet inner tabs */
+
+.doc-tabs,
+.sheet-tabs {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--sidebar-bg-alt);
+  border-bottom: 1px solid var(--border);
+  padding: 4px 10px;
+  min-height: 34px;
+}
+
+.doc-tabs-scroll,
+.sheet-tabs-scroll {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+  scrollbar-width: thin;
+}
+
+.doc-tab,
+.sheet-tab {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  min-height: 25px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 200px;
+}
+
+.doc-tab:hover:not(:disabled),
+.sheet-tab:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.doc-tab.active,
+.sheet-tab.active {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent-solid);
+}
+
+.doc-tab-title,
+.sheet-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-tab-add {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  align-self: center;
+}
+
+.sheet-tab-add:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
 }
 
 /* Google Docs / Obsidian note editor */

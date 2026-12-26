@@ -59,8 +59,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
       const breadcrumbs: Array<{ id: string; name: string }> = [];
       if (!search && folderId !== 'root') {
+        let rootId = 'root';
+        try {
+          const rootRes = await drive.files.get({ fileId: 'root', fields: 'id' });
+          rootId = rootRes.data.id ?? 'root';
+        } catch {
+          // ignore; fall back to the 'root' alias
+        }
+
         let cursor: string | undefined = folderId;
-        for (let depth = 0; depth < 6 && cursor && cursor !== 'root'; depth++) {
+        for (let depth = 0; depth < 6 && cursor && cursor !== 'root' && cursor !== rootId; depth++) {
           const metaRes: {
             data: { id?: string | null; name?: string | null; parents?: string[] | null };
           } = await drive.files.get({
@@ -69,9 +77,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           });
           const data = metaRes.data;
           if (!data.id) break;
+          // The Drive root has no parents: it is represented by the synthetic My Drive crumb below.
+          if (!data.parents?.length) break;
           breadcrumbs.unshift({ id: data.id, name: data.name ?? 'Folder' });
-          cursor = data.parents?.[0];
-          if (!cursor) break;
+          cursor = data.parents[0];
         }
       }
       breadcrumbs.unshift({ id: 'root', name: search ? `Search: "${search}"` : 'My Drive' });

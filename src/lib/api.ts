@@ -108,10 +108,11 @@ export const api = {
     mode: 'replace' | 'append',
     blocks: DocBlock[],
     requiredRevisionId?: string,
+    tabId?: string,
   ) =>
     apiFetch<CompactDoc>(`/api/docs/${encodeURIComponent(id)}`, {
       method: 'POST',
-      body: JSON.stringify({ mode, blocks, requiredRevisionId }),
+      body: JSON.stringify({ mode, blocks, requiredRevisionId, tabId }),
     }),
 
   readSheet: (id: string, sheet?: string, startRow = 1, pageSize = 100) => {

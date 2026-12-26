@@ -162,10 +162,10 @@ export function FileExplorer({
             <div>
               {loadingIds[item.id] && !children[item.id] && (
                 <div
-                  class="tree-empty"
+                  class="tree-empty tree-loading"
                   style={{ paddingLeft: `${22 + (depth + 1) * 14}px` }}
                 >
-                  Loading...
+                  <RefreshCw size={11} class="spin" /> Loading...
                 </div>
               )}
               {children[item.id] && children[item.id].length === 0 && (
@@ -235,6 +235,7 @@ export function FileExplorer({
           <ChevronDown size={13} />
           <KindIcon kind="folder" size={15} />
           <span class="tree-label">My Drive</span>
+          {loading && <RefreshCw size={11} class="spin tree-loading-icon" />}
         </div>
 
         {error && <div class="tree-error">{error}</div>}

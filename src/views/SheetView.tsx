@@ -377,6 +377,43 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
         </div>
       </div>
 
+      {/* Sheet tabs */}
+      {sheet && (
+        <div class="sheet-tabs" role="tablist" aria-label="Spreadsheet tabs">
+          <div class="sheet-tabs-scroll">
+            {sheet.tabs.map((tab) => (
+              <button
+                key={tab.sheetId}
+                type="button"
+                role="tab"
+                aria-selected={tab.title === sheet.activeTab}
+                class={`sheet-tab${tab.title === sheet.activeTab ? ' active' : ''}`}
+                title={tab.title}
+                disabled={loading}
+                onClick={() => {
+                  if (tab.title === sheet.activeTab) return;
+                  if (dirtyCount > 0 && !window.confirm('Discard unsaved edits on this tab?')) return;
+                  setDirtyValues({});
+                  setDirtyStyles({});
+                  setStartRow(1);
+                  void load(tab.title, 1);
+                }}
+              >
+                {tab.title}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            class="sheet-tab sheet-tab-add"
+            onClick={() => void handleAddTab()}
+            disabled={loading}
+          >
+            <Plus size={12} /> Tab
+          </button>
+        </div>
+      )}
+
       {/* OG Google Sheets Formatting Toolbar */}
       <div class="og-toolbar">
         <button type="button" class="tb-btn" onClick={() => wsRef.current?.undo()} title="Undo">
@@ -603,41 +640,15 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
         <div ref={hostRef} />
       </div>
 
-      {/* Sheet Tabs + Pagination Footer */}
+      {/* Pagination Footer */}
       {sheet && (
         <div class="editor-statusbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <div class="row" style={{ gap: '4px' }}>
-            {sheet.tabs.map((tab) => (
-              <button
-                key={tab.sheetId}
-                type="button"
-                class={tab.title === sheet.activeTab ? 'primary' : 'ghost'}
-                style={{ minHeight: '26px', padding: '2px 10px', fontSize: '12px' }}
-                onClick={() => {
-                  if (dirtyCount > 0 && !window.confirm('Discard unsaved edits on this tab?')) return;
-                  setDirtyValues({});
-                  setDirtyStyles({});
-                  setStartRow(1);
-                  void load(tab.title, 1);
-                }}
-              >
-                {tab.title}
-              </button>
-            ))}
-            <button
-              type="button"
-              class="ghost"
-              style={{ minHeight: '26px', padding: '2px 8px', fontSize: '12px' }}
-              onClick={() => void handleAddTab()}
-            >
-              <Plus size={12} /> Tab
-            </button>
-          </div>
+          <span>
+            Sheet: {sheet.activeTab} · Rows {startRow}–
+            {Math.min(startRow + PAGE_SIZE - 1, sheet.totalRows)} of {sheet.totalRows}
+          </span>
 
           <div class="row" style={{ gap: '6px' }}>
-            <span>
-              Rows {startRow}–{Math.min(startRow + PAGE_SIZE - 1, sheet.totalRows)} of {sheet.totalRows}
-            </span>
             <button
               type="button"
               style={{ minHeight: '26px', padding: '2px 8px', fontSize: '12px' }}

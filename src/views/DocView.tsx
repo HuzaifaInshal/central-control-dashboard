@@ -32,7 +32,7 @@ import {
   Undo2,
 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CompactDoc } from '../../shared/types.js';
+import type { CompactDoc, CompactDocTab } from '../../shared/types.js';
 import { api } from '../lib/api.js';
 import { compactBlocksToTiptap, tiptapToCompactBlocks } from '../lib/tiptapDocs.js';
 
@@ -40,6 +40,10 @@ interface Props {
   docId: string;
   initialName?: string;
   onBack: () => void;
+}
+
+function docTabKey(tab: CompactDocTab, index: number): string {
+  return tab.tabId ? `tab:${tab.tabId}` : `index:${index}`;
 }
 
 const TEXT_COLORS = [
@@ -62,6 +66,7 @@ const HIGHLIGHT_COLORS = [
 
 export function DocView({ docId, initialName, onBack }: Props) {
   const [doc, setDoc] = useState<CompactDoc | null>(null);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -74,6 +79,14 @@ export function DocView({ docId, initialName, onBack }: Props) {
   const editorHostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const suppressUpdateRef = useRef(false);
+
+  const tabs = doc?.tabs ?? [];
+  const activeTabIndex = Math.max(
+    0,
+    tabs.findIndex((tab, idx) => docTabKey(tab, idx) === activeTabId),
+  );
+  const activeTab = tabs[activeTabIndex] ?? tabs[0];
+  const activeTabKey = activeTab ? docTabKey(activeTab, activeTabIndex) : null;
 
   function updateStats(editor: Editor) {
     const text = editor.getText().trim();
@@ -88,6 +101,11 @@ export function DocView({ docId, initialName, onBack }: Props) {
     try {
       const fresh = await api.readDoc(docId);
       setDoc(fresh);
+      setActiveTabId((prev) => {
+        const freshTabs = fresh.tabs ?? [];
+        if (prev && freshTabs.some((tab, idx) => docTabKey(tab, idx) === prev)) return prev;
+        return freshTabs.length > 0 ? docTabKey(freshTabs[0], 0) : null;
+      });
       setDirty(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load document');
@@ -145,28 +163,44 @@ export function DocView({ docId, initialName, onBack }: Props) {
     };
   }, [docId]);
 
-  // Populate editor content when doc loads
+  // Populate editor content when doc or active tab loads
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || !doc) return;
+    if (!editor || !doc || !activeTab) return;
     suppressUpdateRef.current = true;
-    editor.commands.setContent(compactBlocksToTiptap(doc.blocks));
+    editor.commands.setContent(compactBlocksToTiptap(activeTab.blocks));
     updateStats(editor);
     suppressUpdateRef.current = false;
     setDirty(false);
-  }, [doc]);
+  }, [doc, activeTabId]);
+
+  function handleTabSwitch(key: string) {
+    if (!activeTab || key === activeTabKey) return;
+    if (dirty && !window.confirm('Discard unsaved edits on this tab?')) return;
+    setActiveTabId(key);
+  }
 
   async function handleSave() {
     const editor = editorRef.current;
-    if (!editor || !doc) return;
+    if (!editor || !doc || !activeTab) return;
     setSaving(true);
     setError('');
     setNotice('');
     try {
       const blocks = tiptapToCompactBlocks(editor.getJSON());
-      const mode = doc.canEditFull ? 'replace' : 'append';
-      const updated = await api.saveDoc(docId, mode, blocks, doc.revisionId);
+      const mode = activeTab.canEditFull ? 'replace' : 'append';
+      const updated = await api.saveDoc(
+        docId,
+        mode,
+        blocks,
+        doc.revisionId,
+        activeTab.tabId,
+      );
       setDoc(updated);
+      setActiveTabId((prev) => {
+        if (prev && updated.tabs.some((tab, idx) => docTabKey(tab, idx) === prev)) return prev;
+        return updated.tabs.length > 0 ? docTabKey(updated.tabs[0], 0) : null;
+      });
       setDirty(false);
       setNotice('Saved to Google Docs');
     } catch (err) {
@@ -247,10 +281,11 @@ export function DocView({ docId, initialName, onBack }: Props) {
             type="button"
             class="primary"
             style={{ minHeight: '30px', padding: '4px 12px' }}
-            disabled={!dirty || saving || !doc}
+            disabled={!dirty || saving || !doc || !activeTab}
             onClick={() => void handleSave()}
           >
-            <Save size={14} /> {saving ? 'Saving...' : doc?.canEditFull === false ? 'Append' : 'Save'}
+            <Save size={14} />{' '}
+            {saving ? 'Saving...' : activeTab?.canEditFull === false ? 'Append' : 'Save'}
           </button>
           <button
             type="button"
@@ -272,6 +307,34 @@ export function DocView({ docId, initialName, onBack }: Props) {
           </a>
         </div>
       </div>
+
+      {/* Google Docs tabs */}
+      {doc && tabs.length > 0 && (
+        <div class="doc-tabs" role="tablist" aria-label="Document tabs">
+          <div class="doc-tabs-scroll">
+            {tabs.map((tab, idx) => {
+              const key = docTabKey(tab, idx);
+              const isActive = key === activeTabKey;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  class={`doc-tab${isActive ? ' active' : ''}`}
+                  style={{
+                    marginLeft: `${Math.min(tab.nestingLevel ?? 0, 3) * 8}px`,
+                  }}
+                  title={tab.title}
+                  onClick={() => handleTabSwitch(key)}
+                >
+                  <span class="doc-tab-title">{tab.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* OG Google Docs Formatting Ribbon */}
       <div class="og-toolbar">
@@ -516,7 +579,7 @@ export function DocView({ docId, initialName, onBack }: Props) {
         </button>
       </div>
 
-      {doc?.hasComplexElements && (
+      {activeTab?.hasComplexElements && (
         <div class="alert info" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
           This doc contains embedded images or equations. Clicking Save appends new content cleanly
           or open Native Docs to edit embedded media.

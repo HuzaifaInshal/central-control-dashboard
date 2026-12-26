@@ -1,4 +1,4 @@
-import type { CompactDoc, DocAlign, DocBlock, DocSpan } from './types.js';
+import type { CompactDoc, CompactDocTab, DocAlign, DocBlock, DocSpan } from './types.js';
 
 interface RawRgbColor {
   red?: number | null;
@@ -59,24 +59,44 @@ export interface RawStructuralElement {
   sectionBreak?: Record<string, unknown> | null;
 }
 
+export type RawDocLists = Record<
+  string,
+  {
+    listProperties?: {
+      nestingLevels?: Array<{
+        glyphType?: string | null;
+        glyphSymbol?: string | null;
+      }> | null;
+    } | null;
+  }
+> | null;
+
+export interface RawDocTab {
+  tabProperties?: {
+    tabId?: string | null;
+    title?: string | null;
+    index?: number | null;
+    nestingLevel?: number | null;
+    parentTabId?: string | null;
+  } | null;
+  documentTab?: {
+    body?: {
+      content?: RawStructuralElement[] | null;
+    } | null;
+    lists?: RawDocLists;
+  } | null;
+  childTabs?: RawDocTab[] | null;
+}
+
 export interface RawGoogleDoc {
   documentId?: string | null;
   title?: string | null;
   revisionId?: string | null;
-  lists?: Record<
-    string,
-    {
-      listProperties?: {
-        nestingLevels?: Array<{
-          glyphType?: string | null;
-          glyphSymbol?: string | null;
-        }> | null;
-      } | null;
-    }
-  > | null;
+  lists?: RawDocLists;
   body?: {
     content?: RawStructuralElement[] | null;
   } | null;
+  tabs?: RawDocTab[] | null;
 }
 
 const HEADING_MAP: Record<string, 1 | 2 | 3 | 4 | 5 | 6> = {
@@ -146,12 +166,12 @@ export function hexToRgb(hex: string): { red: number; green: number; blue: numbe
 }
 
 function isOrderedList(
-  doc: RawGoogleDoc,
+  lists: RawDocLists | undefined,
   listId: string | null | undefined,
   nesting: number,
 ): boolean {
-  if (!listId || !doc.lists) return false;
-  const levels = doc.lists[listId]?.listProperties?.nestingLevels;
+  if (!listId || !lists) return false;
+  const levels = lists[listId]?.listProperties?.nestingLevels;
   const glyphType = levels?.[nesting]?.glyphType;
   if (!glyphType) return false;
   return glyphType !== 'GLYPH_TYPE_UNSPECIFIED' && glyphType !== 'BULLET';
@@ -216,14 +236,16 @@ function extractSpans(
   return { spans, hasHr };
 }
 
-export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
+function mapDocTabContent(
+  content: RawStructuralElement[],
+  lists: RawDocLists | undefined,
+): Pick<CompactDocTab, 'blocks' | 'bodyEndIndex' | 'hasComplexElements' | 'canEditFull'> {
   const blocks: DocBlock[] = [];
   let hasComplexElements = false;
   const markComplex = () => {
     hasComplexElements = true;
   };
 
-  const content = doc.body?.content ?? [];
   const lastElement = content[content.length - 1];
   const bodyEndIndex = Math.max(2, lastElement?.endIndex ?? 2);
 
@@ -241,7 +263,7 @@ export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
 
       if (p.bullet) {
         const nesting = p.bullet.nestingLevel ?? 0;
-        const ordered = isOrderedList(doc, p.bullet.listId, nesting);
+        const ordered = isOrderedList(lists, p.bullet.listId, nesting);
         blocks.push({
           type: 'list-item',
           ordered,
@@ -299,15 +321,79 @@ export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
   }
 
   return {
-    id: doc.documentId ?? '',
-    title: doc.title ?? 'Untitled Document',
-    revisionId: doc.revisionId ?? undefined,
+    blocks,
     bodyEndIndex,
     hasComplexElements,
     // Full WYSIWYG editing supports paragraphs, headings, lists, and tables;
     // only docs with embedded images/equations/section breaks fall back to Append mode.
     canEditFull: !hasComplexElements,
-    blocks,
+  };
+}
+
+function flattenRawTabs(tabs: RawDocTab[] | null | undefined, out: RawDocTab[] = []): RawDocTab[] {
+  for (const tab of tabs ?? []) {
+    out.push(tab);
+    if (tab.childTabs?.length) flattenRawTabs(tab.childTabs, out);
+  }
+  return out;
+}
+
+/** Returns the raw body content of a specific document tab (or the first tab). */
+export function getRawDocTabContent(
+  doc: RawGoogleDoc,
+  tabId?: string,
+): { content: RawStructuralElement[]; lists?: RawDocLists } {
+  if (doc.tabs?.length) {
+    const flat = flattenRawTabs(doc.tabs);
+    const tab = tabId
+      ? flat.find((t) => t.tabProperties?.tabId === tabId)
+      : flat[0];
+    if (tab) {
+      return {
+        content: tab.documentTab?.body?.content ?? [],
+        lists: tab.documentTab?.lists ?? doc.lists,
+      };
+    }
+  }
+  return { content: doc.body?.content ?? [], lists: doc.lists };
+}
+
+export function mapGoogleDocToCompact(doc: RawGoogleDoc): CompactDoc {
+  const tabs: CompactDocTab[] = [];
+
+  if (doc.tabs?.length) {
+    for (const rawTab of flattenRawTabs(doc.tabs)) {
+      const mapped = mapDocTabContent(
+        rawTab.documentTab?.body?.content ?? [],
+        rawTab.documentTab?.lists ?? doc.lists,
+      );
+      tabs.push({
+        tabId: rawTab.tabProperties?.tabId ?? undefined,
+        title: rawTab.tabProperties?.title ?? 'Tab',
+        index: rawTab.tabProperties?.index ?? undefined,
+        nestingLevel: rawTab.tabProperties?.nestingLevel ?? undefined,
+        ...mapped,
+      });
+    }
+  } else {
+    const mapped = mapDocTabContent(doc.body?.content ?? [], doc.lists);
+    tabs.push({
+      title: doc.title ?? 'Document',
+      ...mapped,
+    });
+  }
+
+  const primary = tabs[0];
+  return {
+    id: doc.documentId ?? '',
+    title: doc.title ?? 'Untitled Document',
+    revisionId: doc.revisionId ?? undefined,
+    bodyEndIndex: primary.bodyEndIndex,
+    hasComplexElements: primary.hasComplexElements,
+    canEditFull: primary.canEditFull,
+    blocks: primary.blocks,
+    tabs,
+    activeTabId: primary.tabId,
   };
 }
 
@@ -444,6 +530,7 @@ export function buildSpanStyleRequest(
   span: DocSpan,
   startIndex: number,
   endIndex: number,
+  tabId?: string,
 ): Record<string, unknown> | null {
   if (
     !span.bold &&
@@ -500,7 +587,7 @@ export function buildSpanStyleRequest(
   if (fields.length === 0) return null;
   return {
     updateTextStyle: {
-      range: { startIndex, endIndex },
+      range: { startIndex, endIndex, ...(tabId ? { tabId } : {}) },
       textStyle,
       fields: fields.join(','),
     },
@@ -511,14 +598,24 @@ export function buildDocBatchRequests(
   blocks: DocBlock[],
   bodyEndIndex: number,
   mode: 'replace' | 'append',
+  tabId?: string,
 ): Array<Record<string, unknown>> {
   const requests: Array<Record<string, unknown>> = [];
   const safeEnd = Math.max(2, bodyEndIndex);
+  const range = (startIndex: number, endIndex: number) => ({
+    startIndex,
+    endIndex,
+    ...(tabId ? { tabId } : {}),
+  });
+  const location = (index: number) => ({
+    index,
+    ...(tabId ? { tabId } : {}),
+  });
 
   if (mode === 'replace' && safeEnd > 2) {
     requests.push({
       deleteContentRange: {
-        range: { startIndex: 1, endIndex: safeEnd - 1 },
+        range: range(1, safeEnd - 1),
       },
     });
   }
@@ -573,7 +670,7 @@ export function buildDocBatchRequests(
 
   requests.push({
     insertText: {
-      location: { index: insertAt },
+      location: location(insertAt),
       text: fullText,
     },
   });
@@ -581,14 +678,14 @@ export function buildDocBatchRequests(
   if (mode === 'append') {
     requests.push({
       deleteParagraphBullets: {
-        range: { startIndex: firstBlockStart, endIndex: lastParaEnd },
+        range: range(firstBlockStart, lastParaEnd),
       },
     });
   }
 
   requests.push({
     updateParagraphStyle: {
-      range: { startIndex: firstBlockStart, endIndex: lastParaEnd },
+      range: range(firstBlockStart, lastParaEnd),
       paragraphStyle: { namedStyleType: 'NORMAL_TEXT', alignment: 'START' },
       fields: 'namedStyleType,alignment',
     },
@@ -597,7 +694,7 @@ export function buildDocBatchRequests(
   if (lastTextEnd > firstBlockStart) {
     requests.push({
       updateTextStyle: {
-        range: { startIndex: firstBlockStart, endIndex: lastTextEnd },
+        range: range(firstBlockStart, lastTextEnd),
         textStyle: { bold: false, italic: false, underline: false, strikethrough: false },
         fields: 'bold,italic,underline,strikethrough,weightedFontFamily,foregroundColor,backgroundColor,link',
       },
@@ -619,7 +716,7 @@ export function buildDocBatchRequests(
       if (fields.length > 0) {
         requests.push({
           updateParagraphStyle: {
-            range: { startIndex: item.start, endIndex: item.paraEnd },
+            range: range(item.start, item.paraEnd),
             paragraphStyle,
             fields: fields.join(','),
           },
@@ -628,7 +725,7 @@ export function buildDocBatchRequests(
     }
 
     for (const { span, start, end } of item.spans) {
-      const req = buildSpanStyleRequest(span, start, end);
+      const req = buildSpanStyleRequest(span, start, end, tabId);
       if (req) requests.push(req);
     }
   }
@@ -652,10 +749,7 @@ export function buildDocBatchRequests(
     }
     requests.push({
       createParagraphBullets: {
-        range: {
-          startIndex: blockRanges[listIdx].start,
-          endIndex: blockRanges[endIdx].paraEnd,
-        },
+        range: range(blockRanges[listIdx].start, blockRanges[endIdx].paraEnd),
         bulletPreset: ordered ? 'NUMBERED_DECIMAL_ALPHA_ROMAN' : 'BULLET_DISC_CIRCLE_SQUARE',
       },
     });

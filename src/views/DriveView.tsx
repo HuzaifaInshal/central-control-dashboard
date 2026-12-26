@@ -1,5 +1,5 @@
 import { ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DriveItem, DriveListResponse } from '../../shared/types.js';
 import { KindIcon } from '../components/Icons.js';
 import { api, formatBytes } from '../lib/api.js';
@@ -33,12 +33,15 @@ export function DriveView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<DriveItem | null>(null);
+  const loadSeqRef = useRef(0);
 
   async function loadFolder(targetFolder: string, query: string) {
+    const seq = ++loadSeqRef.current;
     setError('');
     setLoading(true);
     try {
       const fresh = await api.listDrive(targetFolder, query);
+      if (seq !== loadSeqRef.current) return;
       setData(fresh);
       setSelected((prev) => {
         const next = fresh.items.find((i) => i.id === prev?.id) ?? fresh.items[0] ?? null;
@@ -46,9 +49,10 @@ export function DriveView({
         return next;
       });
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load Drive');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }
 
@@ -116,9 +120,14 @@ export function DriveView({
   });
 
   return (
-    <div class="drive-view">
+    <div class={`drive-view${loading ? ' is-navigating' : ''}`} aria-busy={loading}>
+      <div class={`nav-progress${loading ? ' active' : ''}`} role="progressbar" aria-label="Loading folder">
+        <span />
+      </div>
+
       <div class="view-header">
-        <div class="breadcrumbs">
+        <div class="breadcrumbs" aria-live="polite">
+          {loading && <RefreshCw size={13} class="spin crumb-loading" />}
           {(data?.breadcrumbs ?? [{ id: 'root', name: 'My Drive' }]).map((b, idx, arr) => (
             <span key={b.id} class="crumb-wrap">
               {idx > 0 && <span class="crumb-sep">/</span>}
@@ -184,13 +193,13 @@ export function DriveView({
           ))}
         </div>
         <span class="muted item-count">
-          {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}
+          {loading ? 'Loading...' : `${visibleItems.length} ${visibleItems.length === 1 ? 'item' : 'items'}`}
         </span>
       </div>
 
       {error && <div class="alert error">{error}</div>}
 
-      <div class="file-table-wrap">
+      <div class={`file-table-wrap${loading ? ' is-loading' : ''}`}>
         <div class="file-row file-header-row">
           <div class="grow">Name</div>
           <div class="file-meta-col">Type</div>

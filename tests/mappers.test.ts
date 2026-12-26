@@ -288,3 +288,51 @@ test('tiptapDocs and sheet style mappers round-trip rich structures', () => {
   assert.equal(styleReqs.length, 1);
   assert.ok('repeatCell' in styleReqs[0]);
 });
+
+test('docsMapper exposes every document tab and scopes requests to a tab', () => {
+  const multiTab = mapGoogleDocToCompact({
+    documentId: 'doc-multi',
+    title: 'Multi Tab Doc',
+    tabs: [
+      {
+        tabProperties: { tabId: 't1', title: 'Overview', index: 0, nestingLevel: 0 },
+        documentTab: {
+          body: {
+            content: [
+              { endIndex: 8, paragraph: { elements: [{ textRun: { content: 'Hi\n' } }] } },
+            ],
+          },
+        },
+      },
+      {
+        tabProperties: { tabId: 't2', title: 'Notes', index: 1, nestingLevel: 0 },
+        documentTab: {
+          body: {
+            content: [
+              { endIndex: 12, paragraph: { elements: [{ textRun: { content: 'Notes\n' } }] } },
+            ],
+          },
+        },
+      },
+    ],
+  });
+
+  assert.equal(multiTab.tabs.length, 2);
+  assert.equal(multiTab.tabs[0]?.title, 'Overview');
+  assert.equal(multiTab.tabs[1]?.title, 'Notes');
+  assert.equal(multiTab.tabs[1]?.tabId, 't2');
+  assert.equal(multiTab.activeTabId, 't1');
+  assert.equal(multiTab.blocks[0]?.type, 'paragraph');
+
+  const reqs = buildDocBatchRequests(
+    [{ type: 'paragraph', spans: [{ text: 'Updated' }] }],
+    multiTab.tabs[1]!.bodyEndIndex,
+    'replace',
+    't2',
+  );
+  assert.deepEqual(reqs[0], {
+    deleteContentRange: { range: { startIndex: 1, endIndex: 11, tabId: 't2' } },
+  });
+  const insert = reqs[1] as { insertText: { location: { index: number; tabId: string } } };
+  assert.equal(insert.insertText.location.tabId, 't2');
+});

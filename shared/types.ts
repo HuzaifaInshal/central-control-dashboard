@@ -58,14 +58,28 @@ export type DocBlock =
       type: 'hr';
     };
 
-export interface CompactDoc {
-  id: string;
+export interface CompactDocTab {
+  tabId?: string;
   title: string;
-  revisionId?: string;
+  index?: number;
+  nestingLevel?: number;
   bodyEndIndex: number;
   hasComplexElements: boolean;
   canEditFull: boolean;
   blocks: DocBlock[];
+}
+
+export interface CompactDoc {
+  id: string;
+  title: string;
+  revisionId?: string;
+  /** Fields below mirror the active/first tab for backwards compatibility. */
+  bodyEndIndex: number;
+  hasComplexElements: boolean;
+  canEditFull: boolean;
+  blocks: DocBlock[];
+  tabs: CompactDocTab[];
+  activeTabId?: string;
 }
 
 export interface SheetTabInfo {

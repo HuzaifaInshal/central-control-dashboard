@@ -3,10 +3,10 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import {
   buildDocBatchRequests,
   buildSpanStyleRequest,
+  getRawDocTabContent,
   mapGoogleDocToCompact,
   markdownToBlocks,
   type RawGoogleDoc,
-  type RawStructuralElement,
 } from '../../shared/docsMapper.js';
 import type { DocBlock, DocSpan } from '../../shared/types.js';
 import { requireGoogleAuth } from '../_lib/googleAuth.js';
@@ -25,12 +25,14 @@ async function writeBlocksWithTables(
   blocks: DocBlock[],
   bodyEndIndex: number,
   revisionId?: string,
+  tabId?: string,
 ): Promise<void> {
+  const tabScope = tabId ? { tabId } : {};
   // Step 1: Clear body and insert text blocks + empty tables in reverse order at index 1
   const step1: Array<Record<string, unknown>> = [];
   if (bodyEndIndex > 2) {
     step1.push({
-      deleteContentRange: { range: { startIndex: 1, endIndex: bodyEndIndex - 1 } },
+      deleteContentRange: { range: { startIndex: 1, endIndex: bodyEndIndex - 1, ...tabScope } },
     });
   }
 
@@ -43,7 +45,7 @@ async function writeBlocksWithTables(
         insertTable: {
           rows: rowCount,
           columns: colCount,
-          location: { index: 1 },
+          location: { index: 1, ...tabScope },
         },
       });
     } else {
@@ -55,7 +57,7 @@ async function writeBlocksWithTables(
       if (text + suffix) {
         step1.push({
           insertText: {
-            location: { index: 1 },
+            location: { index: 1, ...tabScope },
             text: text + suffix,
           },
         });
@@ -74,8 +76,10 @@ async function writeBlocksWithTables(
   }
 
   // Step 2: Inspect created structure, style non-table blocks, then populate table cells descending
-  const midDoc = (await docs.documents.get({ documentId })).data as RawGoogleDoc;
-  const content: RawStructuralElement[] = midDoc.body?.content ?? [];
+  const midDoc = (
+    await docs.documents.get({ documentId, includeTabsContent: true })
+  ).data as RawGoogleDoc;
+  const content = getRawDocTabContent(midDoc, tabId).content;
   const step2: Array<Record<string, unknown>> = [];
 
   const nonTableBlocks = blocks.filter((b) => b.type !== 'table');
@@ -111,7 +115,7 @@ async function writeBlocksWithTables(
         }
         step2.push({
           updateParagraphStyle: {
-            range: { startIndex: start, endIndex: end },
+            range: { startIndex: start, endIndex: end, ...tabScope },
             paragraphStyle,
             fields: fields.join(','),
           },
@@ -120,7 +124,7 @@ async function writeBlocksWithTables(
       if (b.type === 'list-item') {
         step2.push({
           createParagraphBullets: {
-            range: { startIndex: start, endIndex: end },
+            range: { startIndex: start, endIndex: end, ...tabScope },
             bulletPreset: b.ordered ? 'NUMBERED_DECIMAL_ALPHA_ROMAN' : 'BULLET_DISC_CIRCLE_SQUARE',
           },
         });
@@ -130,7 +134,7 @@ async function writeBlocksWithTables(
         for (const span of b.spans) {
           const sEnd = offset + span.text.length;
           if (sEnd > offset) {
-            const req = buildSpanStyleRequest(span, offset, sEnd);
+            const req = buildSpanStyleRequest(span, offset, sEnd, tabId);
             if (req) step2.push(req);
           }
           offset = sEnd;
@@ -165,7 +169,7 @@ async function writeBlocksWithTables(
     if (!cellText) continue;
     step2.push({
       insertText: {
-        location: { index: job.startIndex },
+        location: { index: job.startIndex, ...tabScope },
         text: cellText,
       },
     });
@@ -173,7 +177,7 @@ async function writeBlocksWithTables(
     for (const span of job.spans) {
       const sEnd = offset + span.text.length;
       if (sEnd > offset) {
-        const req = buildSpanStyleRequest(span, offset, sEnd);
+        const req = buildSpanStyleRequest(span, offset, sEnd, tabId);
         if (req) step2.push(req);
       }
       offset = sEnd;
@@ -205,7 +209,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   if (req.method === 'GET') {
     try {
-      const docRes = await docs.documents.get({ documentId: id });
+      const docRes = await docs.documents.get({ documentId: id, includeTabsContent: true });
       const compact = mapGoogleDocToCompact(docRes.data as RawGoogleDoc);
       sendJson(res, 200, compact);
     } catch (err) {
@@ -221,6 +225,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         markdown?: string;
         blocks?: DocBlock[];
         requiredRevisionId?: string;
+        tabId?: string;
       }>(req);
 
       const mode = body.mode === 'append' ? 'append' : 'replace';
@@ -233,8 +238,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      const currentRes = await docs.documents.get({ documentId: id });
+      const currentRes = await docs.documents.get({
+        documentId: id,
+        includeTabsContent: true,
+      });
       const currentCompact = mapGoogleDocToCompact(currentRes.data as RawGoogleDoc);
+      const targetTab =
+        (body.tabId
+          ? currentCompact.tabs.find((t) => t.tabId === body.tabId)
+          : undefined) ?? (body.tabId ? undefined : currentCompact.tabs[0]);
+
+      if (!targetTab) {
+        sendError(res, 400, 'Document tab not found');
+        return;
+      }
+      const tabId = targetTab.tabId;
 
       if (
         body.requiredRevisionId &&
@@ -249,7 +267,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
 
-      if (mode === 'replace' && !currentCompact.canEditFull) {
+      if (mode === 'replace' && !targetTab.canEditFull) {
         sendError(
           res,
           400,
@@ -264,11 +282,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           docs,
           id,
           blocks,
-          currentCompact.bodyEndIndex,
+          targetTab.bodyEndIndex,
           currentCompact.revisionId,
+          tabId,
         );
       } else {
-        const requests = buildDocBatchRequests(blocks, currentCompact.bodyEndIndex, mode);
+        const requests = buildDocBatchRequests(blocks, targetTab.bodyEndIndex, mode, tabId);
         if (requests.length > 0) {
           await docs.documents.batchUpdate({
             documentId: id,
@@ -282,7 +301,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         }
       }
 
-      const updatedRes = await docs.documents.get({ documentId: id });
+      const updatedRes = await docs.documents.get({
+        documentId: id,
+        includeTabsContent: true,
+      });
       sendJson(res, 200, mapGoogleDocToCompact(updatedRes.data as RawGoogleDoc));
     } catch (err) {
       sendError(res, 500, err instanceof Error ? err.message : 'Failed to update Google Doc');
