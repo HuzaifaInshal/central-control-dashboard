@@ -1,6 +1,6 @@
 # GDriveApp
 
-A Google Drive client with an Obsidian-style desktop interface, built with Preact, Vite, and Vercel Functions.
+A Google Drive client with an Obsidian-style desktop interface for browsing, editing, and viewing files. It is built with Preact, Vite, and Vercel Functions.
 
 GDriveApp lets you browse **Google Drive** folders, create and edit **Google Docs** and **Google Sheets**, rename and trash items, and view PDFs, images, and plain-text files in a dark or light Obsidian-inspired workspace.
 
