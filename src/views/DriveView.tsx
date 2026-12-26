@@ -1,3 +1,4 @@
+import { BProgress } from '@bprogress/core';
 import { ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DriveItem, DriveListResponse } from '../../shared/types.js';
@@ -18,6 +19,18 @@ interface Props {
 
 type FilterMode = 'all' | 'workspace' | 'folders' | 'media' | 'other';
 
+let progressConfigured = false;
+function ensureProgressConfigured() {
+  if (progressConfigured) return;
+  BProgress.configure({
+    showSpinner: false,
+    trickleSpeed: 150,
+    speed: 220,
+    minimum: 0.08,
+  });
+  progressConfigured = true;
+}
+
 export function DriveView({
   folderId,
   onFolderChange,
@@ -37,6 +50,8 @@ export function DriveView({
 
   async function loadFolder(targetFolder: string, query: string) {
     const seq = ++loadSeqRef.current;
+    ensureProgressConfigured();
+    BProgress.start();
     setError('');
     setLoading(true);
     try {
@@ -52,7 +67,10 @@ export function DriveView({
       if (seq !== loadSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load Drive');
     } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+        BProgress.done();
+      }
     }
   }
 
@@ -121,10 +139,6 @@ export function DriveView({
 
   return (
     <div class={`drive-view${loading ? ' is-navigating' : ''}`} aria-busy={loading}>
-      <div class={`nav-progress${loading ? ' active' : ''}`} role="progressbar" aria-label="Loading folder">
-        <span />
-      </div>
-
       <div class="view-header">
         <div class="breadcrumbs" aria-live="polite">
           {loading && <RefreshCw size={13} class="spin crumb-loading" />}
