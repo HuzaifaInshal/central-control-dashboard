@@ -8,6 +8,7 @@ import {
   ArrowDownAZ,
   ArrowUpZA,
   Bold,
+  ChevronLeft,
   Columns3,
   DollarSign,
   ExternalLink,
@@ -325,17 +326,16 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
   return (
     <div class="editor-shell">
       {/* Header & Save Bar */}
-      <div
-        class="og-toolbar"
-        style={{
-          justifyContent: 'space-between',
-          background: 'var(--surface)',
-          padding: '8px 12px',
-        }}
-      >
-        <div class="row">
-          <button type="button" class="tb-btn" onClick={onBack}>
-            ← Drive
+      <div class="editor-header">
+        <div class="editor-header-left">
+          <button
+            type="button"
+            class="icon-btn editor-back-btn"
+            onClick={onBack}
+            title="Back to Drive"
+            aria-label="Back to Drive"
+          >
+            <ChevronLeft size={16} />
           </button>
           <strong class="editor-title">
             {sheet?.title ?? initialName ?? 'Google Sheet'}
@@ -346,33 +346,32 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
             <span class="badge green">Saved</span>
           )}
         </div>
-        <div class="row">
+        <div class="editor-header-actions">
           <button
             type="button"
-            class="primary"
-            style={{ minHeight: '30px', padding: '4px 12px' }}
+            class="btn primary btn-sm"
             disabled={dirtyCount === 0 || saving}
             onClick={() => void handleSave()}
           >
-            <Save size={14} /> {saving ? 'Saving...' : `Save (${dirtyCount})`}
+            <Save size={14} /> {saving ? 'Saving…' : `Save (${dirtyCount})`}
           </button>
           <button
             type="button"
-            class="tb-btn"
+            class="icon-btn"
             onClick={() => void load(activeTab, startRow)}
             disabled={loading}
             title="Reload from Google Sheets"
+            aria-label="Reload from Google Sheets"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} class={loading ? 'spin' : ''} />
           </button>
           <a
+            class="btn btn-sm"
             href={`https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`}
             target="_blank"
             rel="noopener noreferrer"
           >
-            <button type="button" class="tb-btn">
-              <ExternalLink size={14} /> Native
-            </button>
+            <ExternalLink size={14} /> Native
           </a>
         </div>
       </div>
@@ -467,7 +466,6 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
             const c = (e.target as HTMLSelectElement).value;
             applyStyleToSelection((s) => ({ ...s, color: c }));
           }}
-          style={{ minHeight: '28px', height: '28px', padding: '0 6px', fontSize: '12px' }}
         >
           {TEXT_COLORS.map(([label, val]) => (
             <option key={label} value={val}>
@@ -483,7 +481,6 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
             const bg = (e.target as HTMLSelectElement).value;
             applyStyleToSelection((s) => ({ ...s, bg }));
           }}
-          style={{ minHeight: '28px', height: '28px', padding: '0 6px', fontSize: '12px' }}
         >
           {BG_COLORS.map(([label, val]) => (
             <option key={label} value={val}>
@@ -587,27 +584,12 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
 
       {/* Formula Bar */}
       <div class="jss_formula_bar">
-        <span
-          class="badge"
-          style={{
-            minWidth: '52px',
-            textAlign: 'center',
-            fontWeight: 700,
-            fontFamily: 'ui-monospace, monospace',
-            borderRadius: '6px',
-            padding: '4px 8px',
-          }}
-        >
-          {activeCellRef}
-        </span>
-        <span class="muted" style={{ fontStyle: 'italic', fontWeight: 700 }}>
-          fx
-        </span>
+        <span class="cell-ref-box">{activeCellRef}</span>
+        <span class="fx-label">fx</span>
         <input
-          class="grow"
+          class="grow formula-input"
           type="text"
-          style={{ fontFamily: 'ui-monospace, monospace', minHeight: '30px', height: '30px' }}
-          placeholder="Enter value or =SUM(A1:A5) and press Enter..."
+          placeholder="Enter value or =SUM(A1:A5) and press Enter…"
           value={formulaText}
           onInput={(e) => setFormulaText((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => {
@@ -619,39 +601,27 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
         />
       </div>
 
-      {notice && (
-        <div class="alert success" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
-          {notice}
-        </div>
-      )}
-      {error && (
-        <div class="alert error" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
-          {error}
-        </div>
-      )}
+      {notice && <div class="alert success inline-alert">{notice}</div>}
+      {error && <div class="alert error inline-alert">{error}</div>}
 
       {/* Jspreadsheet CE Interactive Grid */}
       <div class="jss-container">
-        {loading && !sheet && (
-          <div class="card muted" style={{ maxWidth: '380px', margin: '24px auto', textAlign: 'center' }}>
-            Loading Google Sheet...
-          </div>
-        )}
+        {loading && !sheet && <div class="loading-note">Loading Google Sheet…</div>}
         <div ref={hostRef} />
       </div>
 
       {/* Pagination Footer */}
       {sheet && (
-        <div class="editor-statusbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <div class="editor-statusbar sheet-statusbar">
           <span>
             Sheet: {sheet.activeTab} · Rows {startRow}–
             {Math.min(startRow + PAGE_SIZE - 1, sheet.totalRows)} of {sheet.totalRows}
           </span>
 
-          <div class="row" style={{ gap: '6px' }}>
+          <div class="row">
             <button
               type="button"
-              style={{ minHeight: '26px', padding: '2px 8px', fontSize: '12px' }}
+              class="btn btn-sm"
               disabled={startRow <= 1 || loading}
               onClick={() => {
                 const prev = Math.max(1, startRow - PAGE_SIZE);
@@ -663,7 +633,7 @@ export function SheetView({ sheetId, initialName, onBack }: Props) {
             </button>
             <button
               type="button"
-              style={{ minHeight: '26px', padding: '2px 8px', fontSize: '12px' }}
+              class="btn btn-sm"
               disabled={startRow + PAGE_SIZE > sheet.totalRows || loading}
               onClick={() => {
                 const next = startRow + PAGE_SIZE;

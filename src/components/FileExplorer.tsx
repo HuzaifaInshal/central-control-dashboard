@@ -2,9 +2,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
+  FolderTree,
   Plus,
   RefreshCw,
   Search,
+  X,
 } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { DriveItem } from '../../shared/types.js';
@@ -187,13 +189,19 @@ export function FileExplorer({
   return (
     <div class="file-explorer">
       <div class="sidebar-header">
-        <span class="sidebar-title">Files</span>
+        <div class="sidebar-tabs">
+          <span class="sidebar-tab active">
+            <FolderTree size={13} />
+            <span>Files</span>
+          </span>
+        </div>
         <div class="sidebar-actions">
           <button
             type="button"
             class="icon-btn ghost"
             onClick={onRequestNew}
             title="New file or folder"
+            aria-label="New file or folder"
           >
             <Plus size={15} />
           </button>
@@ -202,6 +210,7 @@ export function FileExplorer({
             class="icon-btn ghost"
             onClick={collapseAll}
             title="Collapse all folders"
+            aria-label="Collapse all folders"
           >
             <ChevronsDownUp size={14} />
           </button>
@@ -210,6 +219,7 @@ export function FileExplorer({
             class="icon-btn ghost"
             onClick={onRefresh}
             title="Refresh files"
+            aria-label="Refresh files"
             disabled={loading}
           >
             <RefreshCw size={14} class={loading ? 'spin' : ''} />
@@ -221,10 +231,24 @@ export function FileExplorer({
         <Search size={13} />
         <input
           type="text"
-          placeholder="Filter files..."
+          placeholder="Filter files…"
+          aria-label="Filter files"
           value={filter}
           onInput={(e) => setFilter((e.target as HTMLInputElement).value)}
+          spellcheck={false}
+          autoComplete="off"
         />
+        {filter && (
+          <button
+            type="button"
+            class="sidebar-search-clear"
+            onClick={() => setFilter('')}
+            aria-label="Clear file filter"
+            title="Clear filter"
+          >
+            <X size={12} />
+          </button>
+        )}
       </div>
 
       <div class="tree-scroll">
@@ -239,9 +263,14 @@ export function FileExplorer({
         </div>
 
         {error && <div class="tree-error">{error}</div>}
-        {loading && rootItems.length === 0 && <div class="tree-empty">Loading...</div>}
+        {loading && rootItems.length === 0 && (
+          <div class="tree-loading-state">
+            <RefreshCw size={12} class="spin" />
+            <span>Loading Drive…</span>
+          </div>
+        )}
         {!loading && rootItems.length === 0 && !error && (
-          <div class="tree-empty">No files yet</div>
+          <div class="tree-loading-state">No files yet</div>
         )}
 
         <div class="tree-children">{renderItems(rootItems, 1)}</div>

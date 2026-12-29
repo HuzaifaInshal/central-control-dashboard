@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, FolderPlus, X } from 'lucide-preact';
+import { FileSpreadsheet, FileText, FolderPlus, Plus, X } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DocBlock, DriveItem } from '../../shared/types.js';
 import { api } from '../lib/api.js';
@@ -91,7 +91,11 @@ function getStarterDocBlocks(templateId: TemplateId, docName: string): DocBlock[
       {
         type: 'table',
         rows: [
-          [[{ text: 'Deliverable', bold: true }], [{ text: 'Timeline', bold: true }], [{ text: 'Fee', bold: true }]],
+          [
+            [{ text: 'Deliverable', bold: true }],
+            [{ text: 'Timeline', bold: true }],
+            [{ text: 'Fee', bold: true }],
+          ],
           [[{ text: 'Discovery & Setup' }], [{ text: 'Week 1' }], [{ text: '$250' }]],
           [[{ text: 'Implementation' }], [{ text: 'Week 2-3' }], [{ text: '$650' }]],
         ],
@@ -188,11 +192,23 @@ export function NewFileModal({ open, folderId, folderName, onClose, onCreated }:
     >
       <div class="modal-card" role="dialog" aria-modal="true" aria-label="Create New">
         <div class="modal-header">
-          <div>
-            <strong style={{ fontSize: '15px' }}>Create New in {folderName}</strong>
-            <div class="muted">Pick a template or blank workspace file</div>
+          <div class="modal-heading">
+            <span class="modal-icon">
+              <Plus size={16} />
+            </span>
+            <div>
+              <h2 class="modal-title">Create in {folderName}</h2>
+              <p class="modal-desc">Pick a template or start from a blank workspace file.</p>
+            </div>
           </div>
-          <button type="button" class="icon-btn ghost" onClick={onClose} disabled={creating}>
+          <button
+            type="button"
+            class="icon-btn ghost"
+            onClick={onClose}
+            disabled={creating}
+            aria-label="Close dialog"
+            title="Close (Esc)"
+          >
             <X size={16} />
           </button>
         </div>
@@ -206,38 +222,43 @@ export function NewFileModal({ open, folderId, folderName, onClose, onCreated }:
                 class={`template-card${selected === t.id ? ' selected' : ''}`}
                 onClick={() => chooseTemplate(t)}
               >
-                <div class="row" style={{ gap: '6px' }}>
-                  {t.kind === 'doc' && <FileText size={16} color="#2563eb" />}
-                  {t.kind === 'sheet' && <FileSpreadsheet size={16} color="#16a34a" />}
-                  {t.kind === 'folder' && <FolderPlus size={16} color="#f59e0b" />}
-                  <strong style={{ fontSize: '13px' }}>{t.title}</strong>
-                </div>
-                <span class="muted" style={{ fontSize: '11.5px' }}>{t.desc}</span>
+                <span class={`template-icon template-icon-${t.kind}`}>
+                  {t.kind === 'doc' && <FileText size={17} />}
+                  {t.kind === 'sheet' && <FileSpreadsheet size={17} />}
+                  {t.kind === 'folder' && <FolderPlus size={17} />}
+                </span>
+                <span class="template-copy">
+                  <strong>{t.title}</strong>
+                  <span class="template-desc">{t.desc}</span>
+                </span>
               </button>
             ))}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label class="muted" style={{ fontWeight: 600 }}>
+          <div class="field-group">
+            <label class="field-label" for="new-file-name">
               Name
             </label>
             <input
+              id="new-file-name"
               ref={inputRef}
               type="text"
               value={name}
               onInput={(e) => setName((e.target as HTMLInputElement).value)}
-              placeholder="Enter file or folder name..."
+              placeholder="Enter file or folder name…"
+              spellcheck={false}
+              autoComplete="off"
             />
           </div>
 
           {error && <div class="alert error">{error}</div>}
 
-          <div class="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" onClick={onClose} disabled={creating}>
+          <div class="modal-actions">
+            <button type="button" class="btn" onClick={onClose} disabled={creating}>
               Cancel
             </button>
-            <button type="submit" class="primary" disabled={creating || !name.trim()}>
-              {creating ? 'Creating...' : 'Create & Open'}
+            <button type="submit" class="btn primary" disabled={creating || !name.trim()}>
+              {creating ? 'Creating…' : 'Create & Open'}
             </button>
           </div>
         </form>

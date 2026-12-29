@@ -14,6 +14,7 @@ import {
   AlignRight,
   Bold,
   CheckSquare,
+  ChevronLeft,
   Code,
   ExternalLink,
   Highlighter,
@@ -257,17 +258,16 @@ export function DocView({ docId, initialName, onBack }: Props) {
   return (
     <div class="editor-shell">
       {/* Document Title & Save Bar */}
-      <div
-        class="og-toolbar"
-        style={{
-          justifyContent: 'space-between',
-          background: 'var(--surface)',
-          padding: '8px 12px',
-        }}
-      >
-        <div class="row">
-          <button type="button" class="tb-btn" onClick={onBack}>
-            ← Drive
+      <div class="editor-header">
+        <div class="editor-header-left">
+          <button
+            type="button"
+            class="icon-btn editor-back-btn"
+            onClick={onBack}
+            title="Back to Drive"
+            aria-label="Back to Drive"
+          >
+            <ChevronLeft size={16} />
           </button>
           <strong class="editor-title">{doc?.title ?? initialName ?? 'Google Doc'}</strong>
           {dirty ? (
@@ -276,34 +276,34 @@ export function DocView({ docId, initialName, onBack }: Props) {
             <span class="badge green">Saved</span>
           )}
         </div>
-        <div class="row">
+        <div class="editor-header-actions">
           <button
             type="button"
-            class="primary"
-            style={{ minHeight: '30px', padding: '4px 12px' }}
+            class="btn primary btn-sm"
             disabled={!dirty || saving || !doc || !activeTab}
             onClick={() => void handleSave()}
           >
             <Save size={14} />{' '}
-            {saving ? 'Saving...' : activeTab?.canEditFull === false ? 'Append' : 'Save'}
+            {saving ? 'Saving…' : activeTab?.canEditFull === false ? 'Append' : 'Save'}
           </button>
           <button
             type="button"
-            class="tb-btn"
+            class="icon-btn"
             onClick={() => void load()}
             disabled={loading || saving}
             title="Reload from Google Docs"
+            aria-label="Reload from Google Docs"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} class={loading ? 'spin' : ''} />
           </button>
           <a
+            class="btn btn-sm"
             href={`https://docs.google.com/document/d/${encodeURIComponent(docId)}/edit`}
             target="_blank"
             rel="noopener noreferrer"
+            title="Open in native Google Docs"
           >
-            <button type="button" class="tb-btn" title="Open in native Google Docs">
-              <ExternalLink size={14} /> Native
-            </button>
+            <ExternalLink size={14} /> Native
           </a>
         </div>
       </div>
@@ -363,7 +363,6 @@ export function DocView({ docId, initialName, onBack }: Props) {
           aria-label="Heading style"
           value={activeBlockType()}
           onChange={(e) => handleBlockTypeChange((e.target as HTMLSelectElement).value)}
-          style={{ minHeight: '28px', height: '28px', padding: '0 6px', fontSize: '12px' }}
         >
           <option value="p">Normal text</option>
           <option value="h1">Heading 1</option>
@@ -426,7 +425,6 @@ export function DocView({ docId, initialName, onBack }: Props) {
             if (!c) ed?.chain().focus().unsetColor().run();
             else ed?.chain().focus().setColor(c).run();
           }}
-          style={{ minHeight: '28px', height: '28px', padding: '0 6px', fontSize: '12px' }}
         >
           {TEXT_COLORS.map(([label, val]) => (
             <option key={label} value={val}>
@@ -444,7 +442,6 @@ export function DocView({ docId, initialName, onBack }: Props) {
             if (!c) ed?.chain().focus().unsetHighlight().run();
             else ed?.chain().focus().setHighlight({ color: c }).run();
           }}
-          style={{ minHeight: '28px', height: '28px', padding: '0 6px', fontSize: '12px' }}
         >
           {HIGHLIGHT_COLORS.map(([label, val]) => (
             <option key={label} value={val}>
@@ -580,25 +577,17 @@ export function DocView({ docId, initialName, onBack }: Props) {
       </div>
 
       {activeTab?.hasComplexElements && (
-        <div class="alert info" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
+        <div class="alert info inline-alert">
           This doc contains embedded images or equations. Clicking Save appends new content cleanly
           or open Native Docs to edit embedded media.
         </div>
       )}
-      {notice && (
-        <div class="alert success" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
-          {notice}
-        </div>
-      )}
-      {error && (
-        <div class="alert error" style={{ borderRadius: 0, borderLeft: 'none', borderRight: 'none' }}>
-          {error}
-        </div>
-      )}
+      {notice && <div class="alert success inline-alert">{notice}</div>}
+      {error && <div class="alert error inline-alert">{error}</div>}
 
       {/* Editor Canvas */}
       <div class="doc-canvas">
-        {loading && !doc && <div class="loading-note">Loading Google Doc...</div>}
+        {loading && !doc && <div class="loading-note">Loading Google Doc…</div>}
         <div class="doc-page">
           <div ref={editorHostRef} />
         </div>

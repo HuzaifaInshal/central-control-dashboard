@@ -1,5 +1,5 @@
 import { BProgress } from '@bprogress/core';
-import { ExternalLink, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-preact';
+import { ChevronRight, ExternalLink, Folder, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { DriveItem, DriveListResponse } from '../../shared/types.js';
 import { KindIcon } from '../components/Icons.js';
@@ -141,10 +141,11 @@ export function DriveView({
     <div class={`drive-view${loading ? ' is-navigating' : ''}`} aria-busy={loading}>
       <div class="view-header">
         <div class="breadcrumbs" aria-live="polite">
+          <Folder size={14} class="view-header-icon" aria-hidden="true" />
           {loading && <RefreshCw size={13} class="spin crumb-loading" />}
           {(data?.breadcrumbs ?? [{ id: 'root', name: 'My Drive' }]).map((b, idx, arr) => (
             <span key={b.id} class="crumb-wrap">
-              {idx > 0 && <span class="crumb-sep">/</span>}
+              {idx > 0 && <ChevronRight size={12} class="crumb-sep" aria-hidden="true" />}
               <button
                 type="button"
                 class={`crumb-btn${idx === arr.length - 1 ? ' current' : ''}`}
@@ -173,7 +174,7 @@ export function DriveView({
             disabled={loading}
           >
             <RefreshCw size={13} class={loading ? 'spin' : ''} />
-            {loading ? 'Refreshing...' : 'Refresh'}
+            {loading ? 'Refreshing…' : 'Refresh'}
           </button>
           <button
             type="button"
@@ -185,101 +186,110 @@ export function DriveView({
         </div>
       </div>
 
-      <div class="drive-toolbar">
-        <div class="filter-pills">
-          {(
-            [
-              ['all', 'All files'],
-              ['workspace', 'Docs & Sheets'],
-              ['media', 'PDF & Images'],
-              ['folders', 'Folders'],
-              ['other', 'Other'],
-            ] as const
-          ).map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              class={`pill${filterMode === mode ? ' active' : ''}`}
-              onClick={() => setFilterMode(mode)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <span class="muted item-count">
-          {loading ? 'Loading...' : `${visibleItems.length} ${visibleItems.length === 1 ? 'item' : 'items'}`}
-        </span>
-      </div>
-
-      {error && <div class="alert error">{error}</div>}
-
-      <div class={`file-table-wrap${loading ? ' is-loading' : ''}`}>
-        <div class="file-row file-header-row">
-          <div class="grow">Name</div>
-          <div class="file-meta-col">Type</div>
-          <div class="file-meta-col">Modified</div>
-          <div class="file-meta-col file-size-col">Size</div>
-          <div class="file-actions-col">Actions</div>
+      <div class="drive-body">
+        <div class="drive-toolbar">
+          <div class="filter-pills">
+            {(
+              [
+                ['all', 'All files'],
+                ['workspace', 'Docs & Sheets'],
+                ['media', 'PDF & Images'],
+                ['folders', 'Folders'],
+                ['other', 'Other'],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                class={`pill${filterMode === mode ? ' active' : ''}`}
+                onClick={() => setFilterMode(mode)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span class="item-count">
+            {loading
+              ? 'Loading…'
+              : `${visibleItems.length} ${visibleItems.length === 1 ? 'item' : 'items'}`}
+          </span>
         </div>
 
-        {loading && !data && <div class="file-row empty-row muted">Loading Drive items...</div>}
-        {data && visibleItems.length === 0 && (
-          <div class="file-row empty-row muted">No matching files or folders here.</div>
-        )}
+        {error && <div class="alert error">{error}</div>}
 
-        {visibleItems.map((item) => {
-          const isSel = selected?.id === item.id;
-          return (
-            <div
-              key={item.id}
-              class={`file-row${isSel ? ' selected' : ''}`}
-              onClick={() => selectItem(item)}
-              onDblClick={() => openItem(item)}
-            >
-              <KindIcon kind={item.kind} mimeType={item.mimeType} name={item.name} size={17} />
-              <div class="grow file-name-cell">
-                <div class="item-title">{item.name}</div>
-                <div class="muted file-sub">
-                  {friendlyMime(item)}
-                  {item.sizeBytes ? ` · ${formatBytes(item.sizeBytes)}` : ''}
+        <div class={`file-table-wrap${loading ? ' is-loading' : ''}`}>
+          <div class="file-row file-header-row">
+            <div class="grow">Name</div>
+            <div class="file-meta-col">Type</div>
+            <div class="file-meta-col">Modified</div>
+            <div class="file-meta-col file-size-col">Size</div>
+            <div class="file-actions-col">Actions</div>
+          </div>
+
+          {loading && !data && (
+            <div class="file-row empty-row muted">Loading Drive items…</div>
+          )}
+          {data && visibleItems.length === 0 && (
+            <div class="file-row empty-row muted">No matching files or folders here.</div>
+          )}
+
+          {visibleItems.map((item) => {
+            const isSel = selected?.id === item.id;
+            return (
+              <div
+                key={item.id}
+                class={`file-row${isSel ? ' selected' : ''}`}
+                onClick={() => selectItem(item)}
+                onDblClick={() => openItem(item)}
+              >
+                <KindIcon kind={item.kind} mimeType={item.mimeType} name={item.name} size={17} />
+                <div class="grow file-name-cell">
+                  <div class="item-title">{item.name}</div>
+                  <div class="muted file-sub">
+                    {friendlyMime(item)}
+                    {item.sizeBytes ? ` · ${formatBytes(item.sizeBytes)}` : ''}
+                  </div>
+                </div>
+                <div class="file-meta-col">{friendlyMime(item)}</div>
+                <div class="file-meta-col">{formatDate(item.modifiedTime)}</div>
+                <div class="file-meta-col file-size-col">
+                  {item.sizeBytes ? formatBytes(item.sizeBytes) : '—'}
+                </div>
+                <div class="file-actions-col" onClick={(e) => e.stopPropagation()}>
+                  <div class="file-action-btns">
+                    <button
+                      type="button"
+                      class="icon-btn ghost"
+                      onClick={() => openItem(item)}
+                      title="Open"
+                      aria-label={`Open ${item.name}`}
+                    >
+                      <ExternalLink size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn ghost"
+                      onClick={() => void handleRename(item)}
+                      title="Rename"
+                      aria-label={`Rename ${item.name}`}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn ghost danger"
+                      onClick={() => void handleTrash(item)}
+                      title="Move to Trash"
+                      aria-label={`Move ${item.name} to Trash`}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               </div>
-              <div class="file-meta-col">{friendlyMime(item)}</div>
-              <div class="file-meta-col">{formatDate(item.modifiedTime)}</div>
-              <div class="file-meta-col file-size-col">
-                {item.sizeBytes ? formatBytes(item.sizeBytes) : '—'}
-              </div>
-              <div class="file-actions-col" onClick={(e) => e.stopPropagation()}>
-                <div class="file-action-btns">
-                  <button
-                    type="button"
-                    class="icon-btn ghost"
-                    onClick={() => openItem(item)}
-                    title="Open"
-                  >
-                    <ExternalLink size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn ghost"
-                    onClick={() => void handleRename(item)}
-                    title="Rename"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    class="icon-btn ghost danger"
-                    onClick={() => void handleTrash(item)}
-                    title="Move to Trash"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

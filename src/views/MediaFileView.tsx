@@ -123,25 +123,33 @@ export function MediaFileView({ item, onBack }: Props) {
 
   return (
     <div class="editor-shell">
-      <div class="og-toolbar" style={{ justifyContent: 'space-between' }}>
-        <div class="row">
-          <button type="button" class="tb-btn" onClick={onBack}>
-            ← Drive
+      <div class="editor-header">
+        <div class="editor-header-left">
+          <button
+            type="button"
+            class="icon-btn editor-back-btn"
+            onClick={onBack}
+            title="Back to Drive"
+            aria-label="Back to Drive"
+          >
+            <ChevronLeft size={16} />
           </button>
           <strong class="editor-title">{item.name}</strong>
           {item.sizeBytes && <span class="badge">{formatBytes(item.sizeBytes)}</span>}
         </div>
 
-        <div class="row">
+        <div class="editor-header-actions">
           {(isPdf || isImage) && blobUrl && (
             <>
               {isPdf && pageCount > 0 && (
-                <div class="row" style={{ gap: '4px' }}>
+                <div class="toolbar-page-controls">
                   <button
                     type="button"
-                    class="tb-btn"
+                    class="icon-btn"
                     disabled={pageNum <= 1}
                     onClick={() => setPageNum((p) => Math.max(1, p - 1))}
+                    title="Previous page"
+                    aria-label="Previous page"
                   >
                     <ChevronLeft size={14} />
                   </button>
@@ -150,9 +158,11 @@ export function MediaFileView({ item, onBack }: Props) {
                   </span>
                   <button
                     type="button"
-                    class="tb-btn"
+                    class="icon-btn"
                     disabled={pageNum >= pageCount}
                     onClick={() => setPageNum((p) => Math.min(pageCount, p + 1))}
+                    title="Next page"
+                    aria-label="Next page"
                   >
                     <ChevronRight size={14} />
                   </button>
@@ -160,29 +170,48 @@ export function MediaFileView({ item, onBack }: Props) {
                 </div>
               )}
 
-              <button type="button" class="tb-btn" onClick={() => setZoom((z) => Math.max(0.5, z - 0.2))}>
+              <button
+                type="button"
+                class="icon-btn"
+                onClick={() => setZoom((z) => Math.max(0.5, z - 0.2))}
+                title="Zoom out"
+                aria-label="Zoom out"
+              >
                 <ZoomOut size={14} />
               </button>
-              <span class="muted">{Math.round(zoom * 100)}%</span>
-              <button type="button" class="tb-btn" onClick={() => setZoom((z) => Math.min(3, z + 0.2))}>
+              <span class="muted zoom-readout">{Math.round(zoom * 100)}%</span>
+              <button
+                type="button"
+                class="icon-btn"
+                onClick={() => setZoom((z) => Math.min(3, z + 0.2))}
+                title="Zoom in"
+                aria-label="Zoom in"
+              >
                 <ZoomIn size={14} />
               </button>
-              <button type="button" class="tb-btn" onClick={() => setRotation((r) => (r + 90) % 360)}>
+              <button
+                type="button"
+                class="icon-btn"
+                onClick={() => setRotation((r) => (r + 90) % 360)}
+                title="Rotate"
+                aria-label="Rotate"
+              >
                 <RotateCw size={14} />
               </button>
-              <a href={blobUrl} download={item.name}>
-                <button type="button" class="tb-btn">
-                  <Download size={14} /> Download
-                </button>
+              <a class="btn btn-sm" href={blobUrl} download={item.name}>
+                <Download size={14} /> Download
               </a>
             </>
           )}
 
           {item.webViewLink && (
-            <a href={item.webViewLink} target="_blank" rel="noopener noreferrer">
-              <button type="button" class="tb-btn">
-                <ExternalLink size={14} /> Drive
-              </button>
+            <a
+              class="btn btn-sm"
+              href={item.webViewLink}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink size={14} /> Drive
             </a>
           )}
         </div>
@@ -194,15 +223,11 @@ export function MediaFileView({ item, onBack }: Props) {
 
         {isImage && blobUrl && (
           <img
+            class="media-image"
             src={blobUrl}
             alt={item.name}
             style={{
-              maxWidth: '100%',
               transform: `scale(${zoom}) rotate(${rotation}deg)`,
-              transformOrigin: 'center center',
-              transition: 'transform 0.15s ease',
-              borderRadius: '6px',
-              boxShadow: 'var(--shadow-md)',
             }}
           />
         )}
@@ -212,18 +237,8 @@ export function MediaFileView({ item, onBack }: Props) {
         )}
 
         {textContent !== null && (
-          <div class="doc-page" style={{ width: '100%' }}>
-            <pre
-              style={{
-                margin: 0,
-                fontFamily: 'ui-monospace, monospace',
-                fontSize: '13px',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}
-            >
-              {textContent}
-            </pre>
+          <div class="doc-page media-text-page">
+            <pre class="media-text-pre">{textContent}</pre>
           </div>
         )}
       </div>
