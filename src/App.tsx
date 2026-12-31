@@ -2,7 +2,6 @@ import {
   Files,
   Info,
   LogOut,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -10,13 +9,13 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Sun,
   Tags,
   X,
 } from 'lucide-preact';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useState } from 'preact/hooks';
 import type { DriveItem } from '../shared/types.js';
+import { AnimatedThemeToggler } from './components/AnimatedThemeToggler.js';
 import { CommandPalette, type UiTheme } from './components/CommandPalette.js';
 import { FileExplorer } from './components/FileExplorer.js';
 import { BrandLogo, GoogleMark, KindIcon } from './components/Icons.js';
@@ -241,15 +240,14 @@ export function App() {
         : 'My Drive';
 
   const themeToggle = (
-    <button
-      type="button"
+    <AnimatedThemeToggler
       class="icon-btn ghost"
-      onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+      theme={theme}
+      onThemeChange={(next) => setTheme(next)}
+      iconSize={15}
       title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-    >
-      {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-    </button>
+    />
   );
 
   return (
@@ -394,17 +392,17 @@ export function App() {
 
               <div class="ribbon-divider" aria-hidden="true" />
 
-              <button
-                type="button"
+              <AnimatedThemeToggler
                 class="ribbon-btn"
-                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                theme={theme}
+                onThemeChange={(next) => setTheme(next)}
+                iconSize={17}
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               >
-                {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
                 <span class="ow-tooltip" role="tooltip">
                   {theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
                 </span>
-              </button>
+              </AnimatedThemeToggler>
             </div>
 
             <div class="ribbon-bottom">
