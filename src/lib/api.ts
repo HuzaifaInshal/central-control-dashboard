@@ -1,4 +1,10 @@
 import type {
+  CategoriesAction,
+  CategoriesResponse,
+  CategorizerState,
+  OutlineRefreshResponse,
+} from '../../shared/categories.js';
+import type {
   CompactDoc,
   CompactSheet,
   DocBlock,
@@ -9,6 +15,8 @@ import type {
   SheetStyleEdit,
   SheetTabInfo,
 } from '../../shared/types.js';
+
+export type CategoriesActionRequest = CategoriesAction & { expectedRevision?: number };
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -149,5 +157,19 @@ export const api = {
     apiFetch<{ ok: boolean; tab: SheetTabInfo }>(`/api/sheets/${encodeURIComponent(id)}`, {
       method: 'POST',
       body: JSON.stringify({ action: 'addTab', title }),
+    }),
+
+  getCategories: () => apiFetch<CategorizerState>('/api/categories'),
+
+  categoriesAction: (payload: CategoriesActionRequest) =>
+    apiFetch<CategoriesResponse>('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  refreshCategoryOutlines: (fileIds?: string[]) =>
+    apiFetch<OutlineRefreshResponse>('/api/categories/refresh', {
+      method: 'POST',
+      body: JSON.stringify(fileIds && fileIds.length > 0 ? { fileIds } : {}),
     }),
 };

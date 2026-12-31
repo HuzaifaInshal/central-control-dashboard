@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   Sun,
+  Tags,
   X,
 } from 'lucide-preact';
 import { lazy, Suspense } from 'preact/compat';
@@ -28,6 +29,9 @@ const DocView = lazy(() => import('./views/DocView.js').then((m) => ({ default: 
 const SheetView = lazy(() => import('./views/SheetView.js').then((m) => ({ default: m.SheetView })));
 const MediaFileView = lazy(() =>
   import('./views/MediaFileView.js').then((m) => ({ default: m.MediaFileView })),
+);
+const CategoriesView = lazy(() =>
+  import('./views/CategoriesView.js').then((m) => ({ default: m.CategoriesView })),
 );
 
 const LEFT_MIN = 196;
@@ -65,6 +69,7 @@ export function App() {
 
   const [openTabs, setOpenTabs] = useState<DriveItem[]>([]);
   const [activePane, setActivePane] = useState<string>('drive');
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [folderId, setFolderId] = useState('root');
   const [selectedItem, setSelectedItem] = useState<DriveItem | null>(null);
 
@@ -137,6 +142,7 @@ export function App() {
     setEmail(null);
     setOpenTabs([]);
     setActivePane('drive');
+    setCategoriesOpen(false);
     setFolderId('root');
     setSelectedItem(null);
   }
@@ -163,6 +169,19 @@ export function App() {
     setFolderId(id);
     setActivePane('drive');
     if (isMobileViewport()) setLeftOpen(false);
+  }
+
+  function openCategories() {
+    setSelectedItem(null);
+    setCategoriesOpen(true);
+    setActivePane('categories');
+    setLeftOpen(false);
+    setRightOpen(false);
+  }
+
+  function closeCategories() {
+    setCategoriesOpen(false);
+    setActivePane((current) => (current === 'categories' ? 'drive' : current));
   }
 
   function toggleLeftSidebar() {
@@ -214,6 +233,12 @@ export function App() {
 
   const activeFileItem = openTabs.find((t) => t.id === activePane) ?? null;
   const detailItem = activePane === 'drive' ? selectedItem : activeFileItem;
+  const activePaneLabel =
+    activePane === 'categories'
+      ? 'Categories'
+      : activeFileItem
+        ? activeFileItem.name
+        : 'My Drive';
 
   const themeToggle = (
     <button
@@ -318,6 +343,18 @@ export function App() {
 
               <button
                 type="button"
+                class={`ribbon-btn${activePane === 'categories' ? ' active' : ''}`}
+                onClick={openCategories}
+                aria-label="Categories"
+              >
+                <Tags size={18} />
+                <span class="ow-tooltip" role="tooltip">
+                  Categories
+                </span>
+              </button>
+
+              <button
+                type="button"
                 class="ribbon-btn"
                 onClick={() => setCmdOpen(true)}
                 aria-label="Quick switcher and search"
@@ -402,7 +439,9 @@ export function App() {
                 <FileExplorer
                   refreshTick={refreshTick}
                   activeFolderId={activePane === 'drive' ? folderId : ''}
-                  activeFileId={activePane !== 'drive' ? activePane : null}
+                  activeFileId={
+                    activePane !== 'drive' && activePane !== 'categories' ? activePane : null
+                  }
                   onNavigateFolder={(id) => navigateFolder(id)}
                   onOpenFile={openFileTab}
                   onRequestNew={() =>
@@ -438,6 +477,29 @@ export function App() {
                   <Files size={14} />
                   <span class="ws-tab-title">My Drive</span>
                 </button>
+
+                {categoriesOpen && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activePane === 'categories'}
+                    class={`ws-tab${activePane === 'categories' ? ' active' : ''}`}
+                    onClick={() => setActivePane('categories')}
+                  >
+                    <Tags size={14} />
+                    <span class="ws-tab-title">Categories</span>
+                    <span
+                      class="ws-tab-close"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeCategories();
+                      }}
+                      title="Close tab"
+                    >
+                      <X size={13} />
+                    </span>
+                  </button>
+                )}
 
                 {openTabs.map((item) => (
                   <button
@@ -502,6 +564,17 @@ export function App() {
                 />
               </div>
 
+              {categoriesOpen && (
+                <div
+                  class="stage-pane"
+                  style={{ display: activePane === 'categories' ? 'block' : 'none' }}
+                >
+                  <Suspense fallback={<div class="loading-note">Loading categories...</div>}>
+                    <CategoriesView onOpenFile={openFileTab} />
+                  </Suspense>
+                </div>
+              )}
+
               {openTabs.map((item) => (
                 <div
                   key={item.id}
@@ -533,7 +606,7 @@ export function App() {
               <div class="statusbar-left">
                 <span class="statusbar-status">
                   <span class="statusbar-status-dot" aria-hidden="true" />
-                  <span>{activeFileItem ? activeFileItem.name : 'My Drive'}</span>
+                  <span>{activePaneLabel}</span>
                 </span>
                 <span class="statusbar-sep" aria-hidden="true" />
                 <span>
